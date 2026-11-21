@@ -256,6 +256,32 @@ def save_checkpoint(model, optimizer, train_config, step):
 
 '''
 
+TRAIN_BEST_FN = '''
+
+def save_best(model, train_config, step, val_losses):
+    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
+    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
+    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
+    import json
+    ckpt_dir = train_config["path"]["ckpt_path"]
+    info_path = os.path.join(ckpt_dir, "best.json")
+    best = float("inf")
+    if os.path.exists(info_path):
+        with open(info_path) as f:
+            best = json.load(f)["val_total_loss"]
+    if val_losses[0] >= best:
+        return
+    path = os.path.join(ckpt_dir, "best.pth.tar")
+    torch.save({"model": model.module.state_dict()}, path + ".tmp")
+    os.replace(path + ".tmp", path)
+    with open(info_path + ".tmp", "w") as f:
+        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
+                   "val_losses": [float(x) for x in val_losses]}, f)
+    os.replace(info_path + ".tmp", info_path)
+    print("\\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
+
+'''
+
 # (file, marker that shows the patch is already in, [(old, new), ...])
 PATCHES = [
     ("train.py", "Pashto patch: tiny datasets", [(
@@ -290,6 +316,43 @@ PATCHES = [
          "            print(\"\\ntime limit reached: stopped after step {}\".format(step - 1))\n"
          "            sys.exit(0)\n"
          "        epoch += 1\n"),
+    ]),
+    # Validation loss stops improving long before training loss (a small dataset): keep the
+    # best model by validation loss. evaluate() exposes its losses for that.
+    ("evaluate.py", "evaluate.last_losses", [
+        ("    loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]\n",
+         "    loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]\n"
+         "    evaluate.last_losses = loss_means  # Pashto patch: read by train.py (best checkpoint)\n"),
+    ]),
+    ("train.py", "Pashto patch: best checkpoint", [
+        ("\n\ndef main(args, configs):", TRAIN_BEST_FN + "\ndef main(args, configs):"),
+        ("                    outer_bar.write(message)\n\n                    model.train()\n",
+         "                    outer_bar.write(message)\n"
+         "                    # Pashto patch: best checkpoint (lowest validation total loss)\n"
+         "                    save_best(model, train_config, step, evaluate.last_losses)\n\n"
+         "                    model.train()\n"),
+    ]),
+    # Pitch: pyworld's default search range (71-800 Hz) lets octave errors through on noisy
+    # speech (2.6% of this speaker's phones were > 3 sd off, up to 800 Hz). Narrow it to the
+    # speaker (preprocessing.pitch.f0_min/f0_max), and clip normalised pitch/energy to
+    # +-clip_sigma: the outliers also stretch the min/max that the 256 variance bins span.
+    ("preprocessor/preprocessor.py", "Pashto patch: pitch range", [
+        ('        self.energy_normalization = config["preprocessing"]["energy"]["normalization"]\n',
+         '        self.energy_normalization = config["preprocessing"]["energy"]["normalization"]\n'
+         '        # Pashto patch: pitch range\n'
+         '        self.f0_min = config["preprocessing"]["pitch"].get("f0_min", 71.0)\n'
+         '        self.f0_max = config["preprocessing"]["pitch"].get("f0_max", 800.0)\n'),
+        ("            frame_period=self.hop_length / self.sampling_rate * 1000,\n",
+         "            frame_period=self.hop_length / self.sampling_rate * 1000,\n"
+         "            f0_floor=self.f0_min,\n"
+         "            f0_ceil=self.f0_max,\n"),
+        ("            values = (np.load(filename) - mean) / std\n",
+         "            values = (np.load(filename) - mean) / std\n"
+         "            # Pashto patch: clip tracking errors (pitch/energy clip_sigma)\n"
+         "            feature = os.path.basename(os.path.normpath(in_dir))\n"
+         "            clip = self.config[\"preprocessing\"].get(feature, {}).get(\"clip_sigma\")\n"
+         "            if clip:\n"
+         "                values = np.clip(values, -clip, clip)\n"),
     ]),
     # Energy targets reach the loss as float64 (normalised values become float64 under
     # NumPy 2) while predictions are float32 -> "Found dtype Double but expected Float" in

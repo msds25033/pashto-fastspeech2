@@ -39,6 +39,29 @@ def save_checkpoint(model, optimizer, train_config, step):
         os.remove(os.path.join(ckpt_dir, "{}.pth.tar".format(s)))
 
 
+def save_best(model, train_config, step, val_losses):
+    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
+    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
+    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
+    import json
+    ckpt_dir = train_config["path"]["ckpt_path"]
+    info_path = os.path.join(ckpt_dir, "best.json")
+    best = float("inf")
+    if os.path.exists(info_path):
+        with open(info_path) as f:
+            best = json.load(f)["val_total_loss"]
+    if val_losses[0] >= best:
+        return
+    path = os.path.join(ckpt_dir, "best.pth.tar")
+    torch.save({"model": model.module.state_dict()}, path + ".tmp")
+    os.replace(path + ".tmp", path)
+    with open(info_path + ".tmp", "w") as f:
+        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
+                   "val_losses": [float(x) for x in val_losses]}, f)
+    os.replace(info_path + ".tmp", info_path)
+    print("\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
+
+
 def main(args, configs):
     print("Prepare training ...")
 
@@ -172,6 +195,8 @@ def main(args, configs):
                     with open(os.path.join(val_log_path, "log.txt"), "a") as f:
                         f.write(message + "\n")
                     outer_bar.write(message)
+                    # Pashto patch: best checkpoint (lowest validation total loss)
+                    save_best(model, train_config, step, evaluate.last_losses)
 
                     model.train()
 

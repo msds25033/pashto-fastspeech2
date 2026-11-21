@@ -7,14 +7,16 @@ with everything a session needs to continue kept in a Hugging Face model repo
 The Hugging Face repo (private; created on first use) holds:
     pashto_aligned.zip   the alignments; the first session uploads data/pashto_aligned.zip
                          from this git repo (dataset_tools/ctc_to_textgrids.py --zip)
-    features.tar         the preprocessed features, pushed by the first session
-    ckpt/<step>.pth.tar  checkpoints: every save_step-th (10000) one + the newest
-    log/                 TensorBoard logs
-    runs/full/           configs, metrics, loss curves, stats.json/speakers.json
+    <run>/features.tar   the preprocessed features, pushed by the run's first session
+    <run>/ckpt/<step>.pth.tar  checkpoints: every save_step-th (10000) one + the newest
+    <run>/ckpt/best.pth.tar    the model with the lowest validation loss (+ best.json: its step)
+    <run>/log/           TensorBoard logs
+    <run>/runs/<run>/    configs, metrics, loss curves, stats.json/speakers.json
+<run> is --run-name (default v2); a new run name starts a fresh run next to the old ones.
 The token comes from the HF_TOKEN environment variable (a Kaggle secret; write access to the org).
 
 Each session:
-  1. pulls the newest checkpoint, logs, runs/full/ and the features (or alignments);
+  1. pulls the newest checkpoint, best.json, logs, runs/<run>/ and the features (or alignments);
   2. no features yet: preprocesses the clips from the alignments and pushes features.tar;
   3. trains, with a checkpoint at the end of every epoch (on disk), pushes the newest one to
      the Hub every --push-minutes, and stops itself (with a checkpoint, then a final push)
@@ -72,8 +74,9 @@ def link(repo_path, work_path):
 
 
 class Hub:
-    """The Hugging Face repo. `prefix` puts checkpoints / logs / runs under a subfolder
-    (smoke/ for the smoke test); features.tar and pashto_aligned.zip are always at the top."""
+    """The Hugging Face repo. `prefix` (<run>/, or smoke/<run>/ for the smoke test) holds the
+    checkpoints / logs / runs; <run>/features.tar (also for the smoke test, so a real run reuses
+    the features) and pashto_aligned.zip (shared by all runs, at the top) do not move."""
 
     def __init__(self, repo_id, prefix, save_step, run_name):
         from huggingface_hub import HfApi
@@ -83,6 +86,8 @@ class Hub:
                      "as a Kaggle secret called HF_TOKEN (see the notebook).")
         self.api, self.repo, self.prefix = HfApi(token=token), repo_id, prefix
         self.save_step, self.run_name = save_step, run_name
+        self.features = f"{run_name}/features.tar"
+        self.pushed_best = None
         try:
             self.api.create_repo(repo_id, private=True, exist_ok=True)
         except Exception as e:
@@ -140,9 +145,13 @@ class Hub:
                         self.get(f, local / f[len(remote):])
         else:
             print("no checkpoints on the Hub yet: training starts from scratch")
-        if not (pashto / "train.txt").exists() and "features.tar" in files:
-            print("pulling features.tar ...", flush=True)
-            tar = self.get("features.tar", STAGE / "features.tar")
+        if self.prefix + "ckpt/best.json" in files:  # so this session only replaces a better model
+            best = self.get(self.prefix + "ckpt/best.json", work / "output" / "ckpt" / "Pashto" / "best.json")
+            self.pushed_best = best.read_text()
+            print(f"best model so far: {self.pushed_best}")
+        if not (pashto / "train.txt").exists() and self.features in files:
+            print(f"pulling {self.features} ...", flush=True)
+            tar = self.get(self.features, STAGE / "features.tar")
             with tarfile.open(tar) as t:
                 t.extractall(pashto)
             tar.unlink()
@@ -155,16 +164,16 @@ class Hub:
             z.unlink()
 
     def push_features(self, work):
-        if "features.tar" in self.files():
+        if self.features in self.files():
             return
         pashto = work / "preprocessed_data" / "Pashto"
         tar = STAGE / "features.tar"
         tar.parent.mkdir(parents=True, exist_ok=True)
-        print(f"\n[{hours_used():.2f} h] pushing features.tar ...", flush=True)
+        print(f"\n[{hours_used():.2f} h] pushing {self.features} ...", flush=True)
         with tarfile.open(tar, "w") as t:
             for p in sorted(pashto.iterdir()):
                 t.add(p, p.name)
-        self.api.upload_file(path_or_fileobj=str(tar), path_in_repo="features.tar", repo_id=self.repo,
+        self.api.upload_file(path_or_fileobj=str(tar), path_in_repo=self.features, repo_id=self.repo,
                              commit_message="preprocessed features")
         tar.unlink()
 
@@ -191,6 +200,16 @@ class Hub:
             ops.append(CommitOperationAdd(f"{self.prefix}ckpt/{s}.pth.tar", str(dst)))
         ops += [CommitOperationDelete(path) for s, path in remote.items()
                 if s % self.save_step != 0 and s != steps[-1]]
+        ckdir = work / "output" / "ckpt" / "Pashto"
+        best_info = (ckdir / "best.json").read_text() if (ckdir / "best.json").exists() else None
+        if best_info and best_info != self.pushed_best and (ckdir / "best.pth.tar").exists():
+            for name in ("best.pth.tar", "best.json"):
+                dst = stage / name
+                try:
+                    os.link(ckdir / name, dst)  # a snapshot, like the step checkpoints
+                except OSError:
+                    shutil.copy2(ckdir / name, dst)
+                ops.append(CommitOperationAdd(f"{self.prefix}ckpt/{name}", str(dst)))
         for local, remote_dir in ((work / "output" / "log", "log"), (work / "runs" / self.run_name, f"runs/{self.run_name}")):
             if local.exists():
                 snap = stage / remote_dir
@@ -204,6 +223,8 @@ class Hub:
         except Exception as e:  # only keeps the storage down
             print(f"(history squash skipped: {e})")
         self.pushed_step = steps[-1]
+        if best_info:
+            self.pushed_best = best_info
         shutil.rmtree(stage, ignore_errors=True)
         print(f"\n[{hours_used():.2f} h] pushed checkpoint {steps[-1]} to the Hub in {time.time() - t:.0f} s", flush=True)
 
@@ -258,7 +279,8 @@ def main():
     ap.add_argument("--hours", type=float, default=6.0, help="this session's maximum length (from the start of this script)")
     ap.add_argument("--hf-repo", default="speech-itu/pashto-fastspeech2", help="Hugging Face model repo")
     ap.add_argument("--push-minutes", type=float, default=30, help="push the newest checkpoint this often")
-    ap.add_argument("--run-name", default="full")
+    ap.add_argument("--run-name", default="v2",
+                    help="run folder on the Hub (and runs/<name>); a new name starts a fresh run")
     ap.add_argument("--steps", type=int, default=100000, help="total training steps")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--keep-last", type=int, default=2, help="epoch checkpoints kept on disk")
@@ -288,7 +310,7 @@ def main():
     link(REPO / "runs", work / "runs")
     import yaml
     save_step = yaml.safe_load(open(REPO / "config" / "Pashto" / "train.yaml", encoding="utf-8"))["step"]["save_step"]
-    hub = Hub(args.hf_repo, "smoke/" if args.smoke else "", save_step, args.run_name)
+    hub = Hub(args.hf_repo, ("smoke/" if args.smoke else "") + f"{args.run_name}/", save_step, args.run_name)
 
     # 2. pull the newest state (+ features or alignments)
     hub.seed_alignments(REPO / "data" / "pashto_aligned.zip")
@@ -335,7 +357,10 @@ def main():
 
     steps = ckpt_steps(work / "output" / "ckpt" / "Pashto")
     print(f"\nsession time used: {hours_used():.2f} h; newest checkpoint: step {steps[-1] if steps else None}, "
-          f"on https://huggingface.co/{args.hf_repo}")
+          f"on https://huggingface.co/{args.hf_repo}/tree/main/{hub.prefix}")
+    best = work / "output" / "ckpt" / "Pashto" / "best.json"
+    if best.exists():
+        print(f"best model (lowest validation loss): {best.read_text()}")
 
     if args.smoke:
         files = hub.files()
@@ -354,7 +379,7 @@ def main():
         estimate(work, setup_hours, args)
         print(f"""
 SMOKE TEST {'PASSED' if ok and steps else 'FAILED'}. Check above that:
-  - the features / alignments were found (first time: preprocess printed ~720 training / ~38 validation);
+  - the features / alignments were found (first time: "split 7xx clips ... into ~2000 utterances", then ~1950 training / ~100 validation);
   - "Step N/..." loss lines appear, the losses are numbers (no nan) and mostly going down;
   - there is no "CUDA out of memory" (else set BATCH_SIZE = 8);
   - "pushed checkpoint N to the Hub" appeared about every minute, and the checkpoint downloaded back: {ok};

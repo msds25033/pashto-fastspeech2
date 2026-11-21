@@ -55,6 +55,18 @@ index fcce29b..abdb663 100644
          mel_basis = torch.from_numpy(mel_basis).float()
          self.register_buffer("mel_basis", mel_basis)
  
+diff --git a/evaluate.py b/evaluate.py
+index 5df30bc..ba58c6c 100644
+--- a/evaluate.py
++++ b/evaluate.py
+@@ -49,6 +49,7 @@ def evaluate(model, step, configs, logger=None, vocoder=None):
+                     loss_sums[i] += losses[i].item() * len(batch[0])
+ 
+     loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]
++    evaluate.last_losses = loss_means  # Pashto patch: read by train.py (best checkpoint)
+ 
+     message = "Validation Step {}, Total Loss: {:.4f}, Mel Loss: {:.4f}, Mel PostNet Loss: {:.4f}, Pitch Loss: {:.4f}, Energy Loss: {:.4f}, Duration Loss: {:.4f}".format(
+         *([step] + [l for l in loss_means])
 diff --git a/preprocessor/aishell3.py b/preprocessor/aishell3.py
 index 27b92aa..5208527 100644
 --- a/preprocessor/aishell3.py
@@ -94,8 +106,43 @@ index a2f6648..54409f9 100644
                  wav = wav / max(abs(wav)) * max_wav_value
                  wavfile.write(
                      os.path.join(out_dir, speaker, "{}.wav".format(base_name)),
+diff --git a/preprocessor/preprocessor.py b/preprocessor/preprocessor.py
+index 0c2c118..4dcfe7e 100644
+--- a/preprocessor/preprocessor.py
++++ b/preprocessor/preprocessor.py
+@@ -39,6 +39,9 @@ class Preprocessor:
+ 
+         self.pitch_normalization = config["preprocessing"]["pitch"]["normalization"]
+         self.energy_normalization = config["preprocessing"]["energy"]["normalization"]
++        # Pashto patch: pitch range
++        self.f0_min = config["preprocessing"]["pitch"].get("f0_min", 71.0)
++        self.f0_max = config["preprocessing"]["pitch"].get("f0_max", 800.0)
+ 
+         self.STFT = Audio.stft.TacotronSTFT(
+             config["preprocessing"]["stft"]["filter_length"],
+@@ -183,6 +186,8 @@ class Preprocessor:
+             wav.astype(np.float64),
+             self.sampling_rate,
+             frame_period=self.hop_length / self.sampling_rate * 1000,
++            f0_floor=self.f0_min,
++            f0_ceil=self.f0_max,
+         )
+         pitch = pw.stonemask(wav.astype(np.float64), pitch, t, self.sampling_rate)
+ 
+@@ -306,6 +311,11 @@ class Preprocessor:
+         for filename in os.listdir(in_dir):
+             filename = os.path.join(in_dir, filename)
+             values = (np.load(filename) - mean) / std
++            # Pashto patch: clip tracking errors (pitch/energy clip_sigma)
++            feature = os.path.basename(os.path.normpath(in_dir))
++            clip = self.config["preprocessing"].get(feature, {}).get("clip_sigma")
++            if clip:
++                values = np.clip(values, -clip, clip)
+             np.save(filename, values)
+ 
+             max_value = max(max_value, max(values))
 diff --git a/synthesize.py b/synthesize.py
-index 59a682a..430445c 100644
+index 34fda1b..6dc4ffc 100644
 --- a/synthesize.py
 +++ b/synthesize.py
 @@ -19,7 +19,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -269,7 +316,7 @@ index ae99253..65dbf11 100644
 -)
 +symbols = [_pad] + list(_special) + list(_punctuation) + _pashto + _silences
 diff --git a/train.py b/train.py
-index d1891d3..aa6f89a 100644
+index 9a3708b..29d1acb 100644
 --- a/train.py
 +++ b/train.py
 @@ -1,5 +1,7 @@
@@ -280,7 +327,7 @@ index d1891d3..aa6f89a 100644
  
  import torch
  import yaml
-@@ -18,6 +20,25 @@ from evaluate import evaluate
+@@ -18,6 +20,48 @@ from evaluate import evaluate
  device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
  
  
@@ -303,10 +350,33 @@ index d1891d3..aa6f89a 100644
 +        os.remove(os.path.join(ckpt_dir, "{}.pth.tar".format(s)))
 +
 +
++def save_best(model, train_config, step, val_losses):
++    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
++    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
++    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
++    import json
++    ckpt_dir = train_config["path"]["ckpt_path"]
++    info_path = os.path.join(ckpt_dir, "best.json")
++    best = float("inf")
++    if os.path.exists(info_path):
++        with open(info_path) as f:
++            best = json.load(f)["val_total_loss"]
++    if val_losses[0] >= best:
++        return
++    path = os.path.join(ckpt_dir, "best.pth.tar")
++    torch.save({"model": model.module.state_dict()}, path + ".tmp")
++    os.replace(path + ".tmp", path)
++    with open(info_path + ".tmp", "w") as f:
++        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
++                   "val_losses": [float(x) for x in val_losses]}, f)
++    os.replace(info_path + ".tmp", info_path)
++    print("\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
++
++
  def main(args, configs):
      print("Prepare training ...")
  
-@@ -29,7 +50,10 @@ def main(args, configs):
+@@ -29,7 +73,10 @@ def main(args, configs):
      )
      batch_size = train_config["optimizer"]["batch_size"]
      group_size = 4  # Set this larger than 1 to enable sorting in Dataset
@@ -318,7 +388,7 @@ index d1891d3..aa6f89a 100644
      loader = DataLoader(
          dataset,
          batch_size=batch_size * group_size,
-@@ -109,6 +133,9 @@ def main(args, configs):
+@@ -109,6 +156,9 @@ def main(args, configs):
                      outer_bar.write(message1 + message2)
  
                      log(train_logger, step, losses=losses)
@@ -328,7 +398,16 @@ index d1891d3..aa6f89a 100644
  
                  if step % synth_step == 0:
                      fig, wav_reconstruction, wav_prediction, tag = synth_one_sample(
-@@ -166,6 +193,13 @@ def main(args, configs):
+@@ -145,6 +195,8 @@ def main(args, configs):
+                     with open(os.path.join(val_log_path, "log.txt"), "a") as f:
+                         f.write(message + "\n")
+                     outer_bar.write(message)
++                    # Pashto patch: best checkpoint (lowest validation total loss)
++                    save_best(model, train_config, step, evaluate.last_losses)
+ 
+                     model.train()
+ 
+@@ -166,6 +218,13 @@ def main(args, configs):
                  outer_bar.update(1)
  
              inner_bar.update(1)

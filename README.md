@@ -209,6 +209,19 @@ Kaggle GPU sessions end after 12 h, so `kaggle_train.py` trains over several ses
      about 25 min before `--hours`, then makes a final push. Old checkpoint versions are squashed
      out of the repo history to keep its storage down.
 
+Each run lives in its own folder on the Hub (`--run-name`, default `v2`): `v2/features.tar`,
+`v2/ckpt/` (including `best.pth.tar`, the model with the lowest validation loss, and `best.json`
+with its step), `v2/log/`, `v2/runs/v2/`. A new run name starts a fresh run next to the old ones.
+Load the best model locally with `tts.load(step="best", run_name="v2")`.
+
+**Why run v2:** the first run (`full`, 30 s clips) memorised its 718 training clips. Validation
+loss was flat from step ~2k while training loss kept falling, and the pitch predictor did no
+better than a constant on validation clips. Two fixes:
+- `preprocess` now cuts clips at pauses into utterances of at most 12 s (`--split-seconds`;
+  ~2,000 instead of 718).
+- Pitch is tracked in 60–400 Hz (pyworld's default 71–800 Hz gave octave errors), and pitch and
+  energy beyond ±4 sd are clipped.
+
 `--save-every-epoch`, `--keep-last` and `--time-limit` work on any machine, Colab included. `align`
 now passes `--single_speaker` to MFA. Without it, MFA splits the work by speaker, so with one
 speaker it used only one of the `--jobs` processes.
