@@ -401,7 +401,10 @@ def stage_train(args):
         ("step", "val_step"): args.val_step,
         ("step", "synth_step"): args.synth_step,
         ("step", "save_step"): args.save_step,
+        ("step", "early_stop_patience"): args.early_stop_patience,
     }
+    if args.init_ckpt:  # top-level key: train.py makes a directory of every path.* entry
+        cfg["init_ckpt"] = str(Path(args.init_ckpt).resolve())
     for (section, key), value in overrides.items():
         if value is not None:
             cfg[section][key] = value
@@ -425,7 +428,10 @@ def stage_train(args):
 
     # Dropout: from config/Pashto/model.yaml, or switched off with --overfit so the model can
     # memorise the training clips. Dropout has no weights, so a checkpoint resumes either way.
-    mcfg = load_yaml(REPO / "config" / DATASET / "model.yaml")
+    # A resumed run keeps its own architecture (decoder_layer changed from 4 to 6 after run v2).
+    saved_model = rd / "config" / "model.yaml"
+    mcfg = load_yaml(saved_model if args.restore_step and saved_model.exists()
+                     else REPO / "config" / DATASET / "model.yaml")
     if args.overfit:
         mcfg["transformer"]["encoder_dropout"] = 0.0
         mcfg["transformer"]["decoder_dropout"] = 0.0
@@ -691,6 +697,11 @@ def main():
                             help="also save a checkpoint at the end of every epoch (the save-step ones are "
                                  "always kept; of the others only the newest --keep-last)")
     train_opts.add_argument("--keep-last", type=int, help="epoch checkpoints to keep (default 2)")
+    train_opts.add_argument("--init-ckpt", help="new run: start from this pretrained FastSpeech2 checkpoint "
+                                                "(e.g. ming024's LJSpeech 900000.pth.tar)")
+    train_opts.add_argument("--early-stop-patience", type=int,
+                            help="stop after this many steps without a better validation loss "
+                                 "(config: step.early_stop_patience; 0 = never)")
     train_opts.add_argument("--time-limit", type=float, metavar="HOURS",
                             help="stop cleanly, with a checkpoint, at the first epoch end after this many hours")
 

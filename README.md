@@ -222,6 +222,23 @@ better than a constant on validation clips. Two fixes:
 - Pitch is tracked in 60–400 Hz (pyworld's default 71–800 Hz gave octave errors), and pitch and
   energy beyond ±4 sd are clipped.
 
+**Why run v3:** v2 (from scratch) had its best validation loss at step 7,000 of 40,000. Generating
+the validation utterances from phones alone, step 7k and step 40k are equally close to the real
+recordings, and step 40k speaks new text ~10% too fast (overfitted durations). With 3.3 h of
+speech, a model trained from scratch stops generalising after a few thousand steps. v3:
+- **Starts from ming024's pretrained English FastSpeech2** (LJSpeech, 900k steps; `--init ljspeech`,
+  the default). The audio settings match (22.05 kHz, 80 mel bands, hop 256, 8 kHz max), and 96%
+  of the weights carry over. That is why the decoder now has 6 layers (`model.yaml`) instead of 4.
+  Each Pashto phone embedding starts from its closest English phone; the pitch/energy bin edges
+  stay this dataset's own. The checkpoint is loaded with `torch.load(weights_only=True)`, so no
+  code in it can run. `pipeline.py train --init-ckpt <file>` does the same anywhere.
+- **Stops early:** `step.early_stop_patience` (10,000) in `train.yaml`. Training stops when
+  validation loss hasn't improved for that many steps; later Kaggle sessions of a finished run
+  print TRAINING FINISHED without training.
+
+Older runs (demo4, full, v2) have 4 decoder layers. `tts.load` reads the layer count from the
+run's saved `model.yaml`, or else from the checkpoint.
+
 `--save-every-epoch`, `--keep-last` and `--time-limit` work on any machine, Colab included. `align`
 now passes `--single_speaker` to MFA. Without it, MFA splits the work by speaker, so with one
 speaker it used only one of the `--jobs` processes.

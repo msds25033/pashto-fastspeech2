@@ -51,6 +51,16 @@ def load(step=None, run_name="demo4"):
         if not steps:
             sys.exit(f"no checkpoints in {FS2 / cfg[2]['path']['ckpt_path']}")
         step = max(steps)
+    # The decoder depth changed between runs (4 layers: demo4, full, v2; 6: from v3 on):
+    # take it from the run's saved config, else count the layers in the checkpoint.
+    run_model = REPO / "runs" / run_name / "config" / "model.yaml"
+    if run_model.exists():
+        cfg[1] = yaml.safe_load(open(run_model, encoding="utf-8"))
+    else:
+        ckpt = Path(cfg[2]["path"]["ckpt_path"]) / f"{step}.pth.tar"
+        keys = torch.load(ckpt, map_location="cpu", weights_only=False)["model"].keys()
+        cfg[1]["transformer"]["decoder_layer"] = len({k.split(".")[2] for k in keys
+                                                      if k.startswith("decoder.layer_stack.")})
     _m.update(cfg=cfg, model=get_model(type("A", (), {"restore_step": step}), cfg, DEVICE, train=False),
               vocoder=get_vocoder(cfg[1], DEVICE))
     print(f"loaded checkpoint {step} on {DEVICE}")

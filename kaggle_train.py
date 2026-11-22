@@ -12,7 +12,11 @@ The Hugging Face repo (private; created on first use) holds:
     <run>/ckpt/best.pth.tar    the model with the lowest validation loss (+ best.json: its step)
     <run>/log/           TensorBoard logs
     <run>/runs/<run>/    configs, metrics, loss curves, stats.json/speakers.json
-<run> is --run-name (default v2); a new run name starts a fresh run next to the old ones.
+    pretrained/LJSpeech_900000.pth.tar  ming024's pretrained English FastSpeech2, the starting
+                         point of a new run (--init ljspeech); fetched once from Google Drive
+<run> is --run-name (default v3); a new run name starts a fresh run next to the old ones.
+A run stops by itself once validation loss has not improved for step.early_stop_patience steps
+(config/Pashto/train.yaml); later sessions of a finished run then do nothing.
 The token comes from the HF_TOKEN environment variable (a Kaggle secret; write access to the org).
 
 Each session:
@@ -28,6 +32,7 @@ checking a checkpoint downloads back, and printing how long the full training wi
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -38,6 +43,8 @@ import zipfile
 from pathlib import Path
 
 START = time.time()
+PRETRAINED_HUB = "pretrained/LJSpeech_900000.pth.tar"
+PRETRAINED_DRIVE = "https://drive.google.com/uc?id=1r3fYhnblBJ8hDKDSUDtidJ-BN-xAM9pe"  # ming024 README
 REPO = Path(__file__).resolve().parent
 FS2 = REPO / "FastSpeech2"
 STAGE = Path("/kaggle/temp/hf") if Path("/kaggle").exists() else REPO / "_hf_stage"
@@ -113,6 +120,25 @@ class Hub:
         print(f"uploading {path.name} to the Hub (first use of the repo) ...", flush=True)
         self.api.upload_file(path_or_fileobj=str(path), path_in_repo="pashto_aligned.zip",
                              repo_id=self.repo, commit_message="alignments")
+
+    def pretrained(self, dest):
+        """ming024's LJSpeech FastSpeech2 (900k steps): from the Hub repo, or the first time from
+        the author's Google Drive (then stored in the repo, so later runs don't depend on Drive)."""
+        if PRETRAINED_HUB in self.files():
+            print(f"pulling {PRETRAINED_HUB} ...", flush=True)
+            return self.get(PRETRAINED_HUB, dest)
+        print("downloading the pretrained LJSpeech FastSpeech2 from Google Drive ...", flush=True)
+        run(sys.executable, "-m", "pip", "install", "-q", "gdown")
+        zpath = STAGE / "LJSpeech_900000.zip"
+        run(sys.executable, "-m", "gdown", PRETRAINED_DRIVE, "-O", zpath)
+        with zipfile.ZipFile(zpath) as zf:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open("900000.pth.tar") as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+        zpath.unlink()
+        self.api.upload_file(path_or_fileobj=str(dest), path_in_repo=PRETRAINED_HUB, repo_id=self.repo,
+                             commit_message="pretrained LJSpeech FastSpeech2 (ming024, 900k steps)")
+        return dest
 
     def remote_ckpts(self, files):
         out = {}
@@ -279,11 +305,13 @@ def main():
     ap.add_argument("--hours", type=float, default=6.0, help="this session's maximum length (from the start of this script)")
     ap.add_argument("--hf-repo", default="speech-itu/pashto-fastspeech2", help="Hugging Face model repo")
     ap.add_argument("--push-minutes", type=float, default=30, help="push the newest checkpoint this often")
-    ap.add_argument("--run-name", default="v2",
+    ap.add_argument("--run-name", default="v3",
                     help="run folder on the Hub (and runs/<name>); a new name starts a fresh run")
     ap.add_argument("--steps", type=int, default=100000, help="total training steps")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--keep-last", type=int, default=2, help="epoch checkpoints kept on disk")
+    ap.add_argument("--init", choices=["ljspeech", "none"], default="ljspeech",
+                    help="a new run starts from the pretrained LJSpeech FastSpeech2, or from scratch")
     ap.add_argument("--smoke", action="store_true", help="short test run (see above)")
     ap.add_argument("--smoke-minutes", type=float, default=10, help="training time of the --smoke run")
     ap.add_argument("--work", type=Path, default=Path("/kaggle/working"))
@@ -339,10 +367,24 @@ def main():
         limit, interval, extra, keep_last = args.hours - hours_used() - 0.4, args.push_minutes, [], args.keep_last
         if limit < 0.25:
             sys.exit(f"only {args.hours - hours_used():.2f} h left in this session")
-    resume = ["--resume"] if ckpt_steps(work / "output" / "ckpt" / "Pashto") else []
+    ckdir = work / "output" / "ckpt" / "Pashto"
+    have = ckpt_steps(ckdir)
+    patience = yaml.safe_load(open(REPO / "config" / "Pashto" / "train.yaml", encoding="utf-8"))["step"].get(
+        "early_stop_patience")
+    if have and patience and (ckdir / "best.json").exists() and not args.smoke:
+        best_step = json.loads((ckdir / "best.json").read_text())["step"]
+        if have[-1] - best_step >= patience:
+            print(f"\nTRAINING FINISHED: run '{args.run_name}' stopped early at step {have[-1]}; no better "
+                  f"validation loss since step {best_step}. Use {hub.prefix}ckpt/best.pth.tar. "
+                  f"(Start a new --run-name to train again.)")
+            return
+    resume = ["--resume"] if have else []
+    init = []
+    if not have and args.init == "ljspeech":
+        init = ["--init-ckpt", str(hub.pretrained(STAGE / "pretrained" / "LJSpeech_900000.pth.tar"))]
     cmd = [sys.executable, "pipeline.py", "train", "--run-name", args.run_name, "--steps", str(args.steps),
            "--batch-size", str(args.batch_size), "--save-every-epoch", "--keep-last", str(keep_last),
-           "--time-limit", f"{limit:.3f}", *resume, *extra]
+           "--time-limit", f"{limit:.3f}", *resume, *init, *extra]
     print(f"\n[{hours_used():.2f} h] $ {' '.join(cmd)}", flush=True)
     proc = subprocess.Popen(cmd, cwd=REPO)
     next_push = time.time() + interval * 60
