@@ -188,8 +188,10 @@ Kaggle GPU sessions end after 12 h, so `kaggle_train.py` trains over several ses
    python dataset_tools/ctc_to_textgrids.py --ctc-dir ../pashto_dataset/textgrids \
        --out outputs/ctc_textgrids --zip outputs/pashto_aligned_ctc.zip
    ```
-   Copy it to `data/pashto_aligned.zip` and commit it (4 MB). The first Kaggle session creates the
-   private HF repo and uploads it there.
+   Copy it to `data/pashto_aligned.zip` and commit it (4 MB). A new Kaggle run preprocesses from
+   this file; the first session also uploads a copy to the private HF repo. Rebuild the zip after
+   changing `data/lexicon/pron_overrides.txt` or `data/excluded_clips.txt`, then start a new
+   `RUN_NAME`: a run keeps the features it preprocessed first.
    MFA trained from scratch on this data (`colab_align.ipynb`) gave unusable alignments: speech
    labelled as silence, and on the ~30 s clips words placed in the pauses.
 2. **Hugging Face Hub:** training state lives in a private model repo (default
@@ -235,6 +237,26 @@ speech, a model trained from scratch stops generalising after a few thousand ste
 - **Stops early:** `step.early_stop_patience` (10,000) in `train.yaml`. Training stops when
   validation loss hasn't improved for that many steps; later Kaggle sessions of a finished run
   print TRAINING FINISHED without training.
+
+**Why run v4:** v3 reached its best validation loss (3.71) at step 8,000 and then stalled, while
+training loss kept falling. A data review found label errors that the model can only memorise. The
+review decoded every clip with the wav2vec2 phoneme model without the transcript, then compared the
+result with the transcript's lexicon phones.
+- **Lexicon** (`data/lexicon/pron_overrides.txt`, about 8% of all word tokens):
+  - Word-final ـهٔ is one vowel, ə, but the G2P gave `i`, `e`, `a i` or `h i`. For example پهٔ (1,592
+    tokens) was `p h i`, کهٔ was `k h i` and څهٔ was `t͡s ə e i`.
+  - Other frequent words lost a consonant or got a wrong one: شی was `i`; in هغه/هغې, غ was written ɡ;
+    and ح was dropped.
+  - Inline `#` comments are now allowed in the overrides file.
+- **Excluded clips** (`data/excluded_clips.txt`, 51 clips, ~22 min): the audio has at least 1.4×
+  more speech than the transcript. These are untranscribed Arabic openings, poetry whose lines are
+  chanted twice but written once, and skipped passages. `ctc_to_textgrids.py --exclude` skips them.
+  The rebuilt `data/pashto_aligned.zip` no longer has clips labelled at 3-6 phones/s.
+- **Validation split:** it is now seeded, and whole clips go to validation. Before, every run held
+  out different utterances, and pieces of the same clip were in both train and val. Validation losses
+  of v4 and later runs are comparable with each other, but not with v3 or earlier.
+- **Kaggle** preprocesses from the git repo's `data/pashto_aligned.zip`. The Hub copy is uploaded only
+  once, so it would be out of date.
 
 Older runs (demo4, full, v2) have 4 decoder layers. `tts.load` reads the layer count from the
 run's saved `model.yaml`, or else from the checkpoint.

@@ -142,8 +142,21 @@ class Preprocessor:
             )
         )
 
-        random.shuffle(out)
         out = [r for r in out if r is not None]
+        # Pashto patch: val split (seeded; whole clips)
+        import re
+        out.sort()  # os.listdir order differs between machines
+        random.Random(1234).shuffle(out)
+        clip_of = lambda r: re.sub(r"_\d\d$", "", r.split("|")[0])
+        val_clips, n_val = set(), 0
+        for r in out:
+            if n_val >= self.val_size:
+                break
+            if clip_of(r) not in val_clips:
+                val_clips.add(clip_of(r))
+                n_val += sum(clip_of(x) == clip_of(r) for x in out)
+        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]
+        self.val_size = n_val
 
         # Write metadata
         with open(os.path.join(self.out_dir, "train.txt"), "w", encoding="utf-8") as f:

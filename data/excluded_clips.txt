@@ -1,0 +1,58 @@
+# Clips left out of training (dataset_tools/ctc_to_textgrids.py skips them): the transcript does not
+# match the audio. Found by decoding each clip with the wav2vec2 phoneme model WITHOUT the transcript and
+# aligning the result to the transcript's lexicon phones (edit distance). Normal clips: decoded/transcript
+# length ~0.95 (0.75-1.6). These have >= 1.4x more speech than the transcript: an untranscribed Arabic
+# opening (alhamdulillah..., bismillah...), recited poetry whose lines are chanted twice but written once,
+# or passages the transcript skips; 14_crop-041 has the opposite (the transcript has ~2x what is said).
+# clip  decoded/transcript length
+1_crop-034	1.91
+4_crop-001	12.93
+4_crop-002	1.51
+4_crop-026	1.69
+4_crop-027	1.47
+4_crop-028	2.30
+4_crop-029	1.52
+4_crop-031	2.11
+4_crop-032	1.48
+4_crop-035	1.73
+4_crop-036	1.85
+4_crop-040	1.53
+4_crop-041	1.89
+4_crop-042	1.40
+4_crop-044	1.82
+4_crop-045	1.71
+4_crop-046	1.61
+4_crop-047	2.15
+6_crop-001	4.96
+6_crop-002	3.51
+6_crop-003	3.21
+6_crop-004	3.16
+6_crop-005	2.44
+6_crop-006	1.64
+7_crop-001	5.61
+8_crop-001	40.22
+8_crop-002	2.27
+9_crop-001	16.56
+9_crop-002	3.78
+11_crop-034	1.48
+11_crop-035	1.67
+11_crop-036	2.12
+11_crop-037	1.64
+11_crop-038	1.67
+11_crop-039	1.93
+11_crop-043	2.25
+11_crop-044	1.45
+11_crop-045	2.14
+11_crop-046	2.06
+11_crop-047	2.04
+11_crop-048	2.06
+11_crop-049	1.59
+11_crop-051	2.44
+11_crop-052	1.78
+11_crop-053	1.99
+11_crop-054	1.87
+11_crop-055	1.77
+11_crop-056	1.41
+11_crop-057	1.64
+14_crop-041	0.48
+16_crop-038	1.85

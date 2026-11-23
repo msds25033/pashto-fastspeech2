@@ -111,10 +111,10 @@ def split_phones(ipa):
 
 
 def read_extra_lexicon(path):
-    """Hand-written pronunciations: one 'word<TAB>p1 p2 ...' per line ('#' = comment)."""
+    """Hand-written pronunciations: one 'word<TAB>p1 p2 ...' per line ('#' starts a comment)."""
     entries = {}
     for ln in Path(path).read_text(encoding="utf-8").splitlines():
-        ln = ln.strip()
+        ln = ln.split("#", 1)[0].strip()
         if not ln or ln.startswith("#"):
             continue
         word, _, ph = ln.partition("\t")

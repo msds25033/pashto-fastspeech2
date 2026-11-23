@@ -5,8 +5,9 @@ with everything a session needs to continue kept in a Hugging Face model repo
 (--hf-repo, default speech-itu/pashto-fastspeech2). Used by kaggle_train.ipynb.
 
 The Hugging Face repo (private; created on first use) holds:
-    pashto_aligned.zip   the alignments; the first session uploads data/pashto_aligned.zip
-                         from this git repo (dataset_tools/ctc_to_textgrids.py --zip)
+    pashto_aligned.zip   a copy of the alignments (data/pashto_aligned.zip, uploaded on first use).
+                         A new run preprocesses from the git repo's data/pashto_aligned.zip
+                         (dataset_tools/ctc_to_textgrids.py --zip); the Hub copy is a fallback only
     <run>/features.tar   the preprocessed features, pushed by the run's first session
     <run>/ckpt/<step>.pth.tar  checkpoints: every save_step-th (10000) one + the newest
     <run>/ckpt/best.pth.tar    the model with the lowest validation loss (+ best.json: its step)
@@ -14,7 +15,7 @@ The Hugging Face repo (private; created on first use) holds:
     <run>/runs/<run>/    configs, metrics, loss curves, stats.json/speakers.json
     pretrained/LJSpeech_900000.pth.tar  ming024's pretrained English FastSpeech2, the starting
                          point of a new run (--init ljspeech); fetched once from Google Drive
-<run> is --run-name (default v3); a new run name starts a fresh run next to the old ones.
+<run> is --run-name (default v4); a new run name starts a fresh run next to the old ones.
 A run stops by itself once validation loss has not improved for step.early_stop_patience steps
 (config/Pashto/train.yaml); later sessions of a finished run then do nothing.
 The token comes from the HF_TOKEN environment variable (a Kaggle secret; write access to the org).
@@ -181,13 +182,18 @@ class Hub:
             with tarfile.open(tar) as t:
                 t.extractall(pashto)
             tar.unlink()
-        if not (pashto / "train.txt").exists() and not any(pashto.glob("TextGrid/*/*.TextGrid")) \
-                and "pashto_aligned.zip" in files:
-            print("pulling pashto_aligned.zip ...", flush=True)
-            z = self.get("pashto_aligned.zip", STAGE / "pashto_aligned.zip")
+        if not (pashto / "train.txt").exists() and not any(pashto.glob("TextGrid/*/*.TextGrid")):
+            # The git repo's copy first: it is the current one (the Hub copy is only uploaded once).
+            z = REPO / "data" / "pashto_aligned.zip"
+            if z.exists():
+                print(f"alignments: {z}", flush=True)
+            elif "pashto_aligned.zip" in files:
+                print("pulling pashto_aligned.zip ...", flush=True)
+                z = self.get("pashto_aligned.zip", STAGE / "pashto_aligned.zip")
+            else:
+                return
             with zipfile.ZipFile(z) as zf:
-                zf.extractall(work)  # preprocessed_data/Pashto/TextGrid/... + runs/full/pashto_acoustic.zip
-            z.unlink()
+                zf.extractall(work)  # preprocessed_data/Pashto/TextGrid/<speaker>/*.TextGrid
 
     def push_features(self, work):
         if self.features in self.files():
@@ -305,7 +311,7 @@ def main():
     ap.add_argument("--hours", type=float, default=6.0, help="this session's maximum length (from the start of this script)")
     ap.add_argument("--hf-repo", default="speech-itu/pashto-fastspeech2", help="Hugging Face model repo")
     ap.add_argument("--push-minutes", type=float, default=30, help="push the newest checkpoint this often")
-    ap.add_argument("--run-name", default="v3",
+    ap.add_argument("--run-name", default="v4",
                     help="run folder on the Hub (and runs/<name>); a new name starts a fresh run")
     ap.add_argument("--steps", type=int, default=100000, help="total training steps")
     ap.add_argument("--batch-size", type=int, default=16)

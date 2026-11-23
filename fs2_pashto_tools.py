@@ -437,6 +437,28 @@ PATCHES = [
          "            if clip:\n"
          "                values = np.clip(values, -clip, clip)\n"),
     ]),
+    # Validation split: upstream shuffles unseeded (every run validated on different
+    # utterances, so runs could not be compared) and per utterance, so the pieces of a clip
+    # cut at pauses (<clip>_NN, pipeline.py --split-seconds) landed in both train and val.
+    # Seeded, and whole clips go to validation: speech the model never heard.
+    ("preprocessor/preprocessor.py", "Pashto patch: val split", [
+        ("        random.shuffle(out)\n        out = [r for r in out if r is not None]\n",
+         "        out = [r for r in out if r is not None]\n"
+         "        # Pashto patch: val split (seeded; whole clips)\n"
+         "        import re\n"
+         "        out.sort()  # os.listdir order differs between machines\n"
+         "        random.Random(1234).shuffle(out)\n"
+         "        clip_of = lambda r: re.sub(r\"_\\d\\d$\", \"\", r.split(\"|\")[0])\n"
+         "        val_clips, n_val = set(), 0\n"
+         "        for r in out:\n"
+         "            if n_val >= self.val_size:\n"
+         "                break\n"
+         "            if clip_of(r) not in val_clips:\n"
+         "                val_clips.add(clip_of(r))\n"
+         "                n_val += sum(clip_of(x) == clip_of(r) for x in out)\n"
+         "        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]\n"
+         "        self.val_size = n_val\n"),
+    ]),
     # Energy targets reach the loss as float64 (normalised values become float64 under
     # NumPy 2) while predictions are float32 -> "Found dtype Double but expected Float" in
     # backward on CUDA. Pitch already had .float(); give energy the same.
