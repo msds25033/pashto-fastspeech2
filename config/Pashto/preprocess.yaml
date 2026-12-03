@@ -7,7 +7,7 @@ path:
   preprocessed_path: "./preprocessed_data/Pashto"
 
 preprocessing:
-  val_size: 40 # number of UTTERANCES held out; ~6% of ~600 clips. Was 512 (LJSpeech has 13k).
+  val_size: 40 # overridden by src/pipeline.py preprocess: 5% of the utterances (--val-size to change)
   text:
     text_cleaners: ["pashto_cleaners"] # defined in text/cleaners.py (append pashto_cleaner_snippet.py). english_cleaners would turn Pashto into Latin junk
     language: "ps" # only read by synthesize.py (needs a Pashto branch there)

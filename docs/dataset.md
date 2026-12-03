@@ -20,16 +20,17 @@
 
 ## Data used by v4
 
-| | Clips | Audio (edges trimmed) | Speech without pauses |
-|---|---|---|---|
-| Source | 759 | ~5.7 h | |
-| Excluded (transcript doesn't match) | 51 | ~22 min | |
-| Train | 691 | 4.57 h | 3.11 h |
-| Validation (whole clips, seeded) | 17 | 0.13 h | 0.08 h |
+| | Clips | Utterances | Audio (edges trimmed) | Speech without pauses |
+|---|---|---|---|---|
+| Source | 759 | | ~5.7 h | |
+| Excluded (transcript doesn't match) | 51 | | ~22 min | |
+| Train | 675 | 1,808 | 4.11 h | 3.03 h |
+| Validation (whole clips, seeded) | 33 | 97 | 0.22 h | 0.16 h |
 
 `src/pipeline.py preprocess` cuts the clips at pauses into utterances of at most 12 s, about
-1,500–2,000 in total. Validation takes at least 40 of them (`val_size` in
-`config/Pashto/preprocess.yaml`), always as whole clips, with a fixed seed. There is no separate
+1,905 for v4. Validation takes 5% of them (`src/pipeline.py` sets `val_size`, overriding the
+value in `config/Pashto/preprocess.yaml`; `--val-size` changes it), always as whole clips, with a
+fixed seed. There is no separate
 test set: the new sentences in the evaluation notebook play that role.
 
 ## Changing pronunciations or exclusions

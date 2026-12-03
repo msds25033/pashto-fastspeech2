@@ -43,6 +43,7 @@ notebooks/
   kaggle_train.ipynb      training on Kaggle (runs src/kaggle_train.py)
 evaluation/
   modelanalysis.ipynb     Colab: load v4 from the HF Hub, try sentences, export evaluation samples
+  metrics.py              WER / CER (MMS ASR), MCD, F0PCC on train and validation utterances
   eval_samples/           the exported samples + manifest.csv
 docs/                     detailed documentation (dataset, training, run history, FastSpeech2 changes)
 archive/                  older notebooks and outputs, kept for reference (see archive/README.md)
@@ -89,7 +90,8 @@ The main points:
   almost no punctuation, so `tts.speak_text` adds `sp` where this speaker usually pauses: after
   clause-final verbs (شی, وی, کوی) and before conjunctions (نو, اؤ, لېکن).
 
-**Data:** 691 clips (4.57 h) for training and 17 whole clips (8 min) for validation. 51 clips are
+**Data:** 1,808 utterances (675 clips, 4.11 h) for training and 97 utterances (33 whole clips,
+13 min) for validation, i.e. 5% of the utterances. 51 clips are
 excluded because their transcript doesn't match the audio. Details: [docs/dataset.md](docs/dataset.md).
 
 ## Setup
@@ -209,14 +211,86 @@ measured. Medians per utterance:
 - **Pronunciation:** as intelligible as the real recordings, on seen, validation and new text. A
   phone error of about 0.5 is the recogniser's own noise level for Pashto: real speech scores the
   same.
-- **No memorisation:** synth-to-real spectral distance is the same for seen and validation
-  utterances.
+- **Little spectral memorisation:** synth-to-real spectral distance is about the same for seen
+  and validation utterances (MCD 8.0 vs 8.4 dB, below). Pitch contours of training utterances are
+  partly memorised (F0PCC 0.70 vs 0.31).
 - **Intonation is flat:** about half the speaker's pitch range. The validation pitch loss stayed at
   the level of always predicting the mean pitch. `pitch=1.5` restores most of the range.
 - **Over-voiced:** some unvoiced consonants come out voiced, which sounds buzzy. Fine-tuning
   HiFi-GAN on this speaker is the most likely fix.
 - **Duration:** without pauses, synth was about 0.62–0.66× the real length. With the pause model it
   is 0.90–1.03×.
+
+### Objective metrics: WER, MCD, F0PCC
+
+Computed on all 97 validation utterances and a random sample of 200 of the 1,808 training
+utterances (seed 0). Each utterance is scored in three versions:
+
+- **Real:** the recording, trimmed to its speech as preprocessing trims it. This is the reference.
+- **Vocoded:** the real mel-spectrogram through HiFi-GAN. This is the ceiling the vocoder allows.
+- **Synth:** v4 (step 13,000) from the utterance's phone sequence, through HiFi-GAN.
+
+| Split | Version | WER ↓ | CER ↓ | MCD (dB) ↓ | F0PCC ↑ | F0 RMSE (Hz) ↓ |
+|---|---|---|---|---|---|---|
+| Train (200 utt., 0.46 h) | Real | 0.60 | 0.29 | – | – | – |
+| | Vocoded | 0.65 | 0.33 | 5.41 ± 0.82 | 0.88 ± 0.11 | 13.5 |
+| | Synth | 0.71 | 0.38 | 8.00 ± 1.41 | 0.70 ± 0.23 | 24.1 |
+| Validation (97 utt., 0.22 h) | Real | 0.57 | 0.27 | – | – | – |
+| | Vocoded | 0.62 | 0.29 | 5.27 ± 0.77 | 0.89 ± 0.09 | 13.0 |
+| | Synth | 0.63 | 0.27 | 8.38 ± 1.47 | 0.31 ± 0.23 | 38.3 |
+
+WER and CER are corpus-level. MCD, F0PCC and F0 RMSE are per-utterance means ± sd.
+
+How each metric was computed:
+
+- **WER / CER:**
+  - The ASR is MMS (`facebook/mms-1b-all`, Pashto adapter `pus`), greedy CTC.
+  - Reference and ASR output are split into words like the lexicon, with diacritics removed and
+    letter variants folded (ي/ی/ې/ۍ, ګ/گ, ...).
+  - CER is computed on the words joined without spaces.
+- **MCD:**
+  - Mel-cepstrum of order 24 (all-pass α = 0.455), taken from the WORLD spectral envelope; c0 is
+    excluded.
+  - Frames are aligned to the real recording by DTW.
+  - MCD = 10/ln10 · √(2 Σ (Δc)²), averaged over frames.
+- **F0PCC / F0 RMSE:**
+  - F0 is tracked with WORLD (DIO + StoneMask, 60–400 Hz, 256-sample hop).
+  - Pearson correlation and RMSE are taken along the same DTW path, on frames voiced in both
+    versions.
+
+What the numbers show:
+
+- **The absolute WER is high even for the real recordings (0.57–0.60):**
+  - MMS isn't trained on this speaker's dialect or spelling. The dataset writes کښې, مونږ and اؤ
+    where the ASR writes کې, موږ and او.
+  - Compare synth with real, not with zero. On validation, synth is within 6 points of real WER
+    and matches its CER.
+- **The vocoder costs about 5 dB MCD and 0.04 WER.** That is the floor for any acoustic model
+  paired with the universal HiFi-GAN.
+- **Spectrum:**
+  - Synth MCD is about 8 dB, similar for train and validation. The model reproduces the spectrum
+    without having memorised the training utterances.
+  - For reference, single-speaker FastSpeech2 systems trained on 20+ h usually report 5–7 dB.
+- **Pitch:**
+  - On training utterances, the predicted pitch contour follows the real one (F0PCC 0.70).
+  - On validation it barely does (0.31). Higher than 0 means the general declination is right,
+    but the model doesn't predict this speaker's actual intonation of new sentences.
+  - This matches the flat-intonation finding above. F0PCC against one particular reading is
+    strict, since other contours could also sound natural.
+
+To reproduce, run [`evaluation/metrics.py`](evaluation/metrics.py) from the repo root after the
+[Local](#local) setup. It needs `pip install transformers rapidfuzz`, and `hf auth login` to fetch
+`v4/features.tar`.
+
+```bash
+python evaluation/metrics.py                         # 97 validation + 200 training utterances
+python evaluation/metrics.py --n-train 50 --limit 5  # quick check
+```
+
+- **Where things go:** `runs/metrics/summary.json`, plus `per_utterance.csv` with each ASR
+  transcript.
+- **Real recordings:** cut from `data/clips/` exactly as `pipeline.py preprocess` cuts them.
+- **Run time:** about 2.7 h on CPU. The MMS model (about 4 GB) is downloaded on first use.
 
 ## Training
 
