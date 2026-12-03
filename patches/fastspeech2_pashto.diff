@@ -55,6 +55,18 @@ index fcce29b..abdb663 100644
          mel_basis = torch.from_numpy(mel_basis).float()
          self.register_buffer("mel_basis", mel_basis)
  
+diff --git a/evaluate.py b/evaluate.py
+index 5df30bc..ba58c6c 100644
+--- a/evaluate.py
++++ b/evaluate.py
+@@ -49,6 +49,7 @@ def evaluate(model, step, configs, logger=None, vocoder=None):
+                     loss_sums[i] += losses[i].item() * len(batch[0])
+ 
+     loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]
++    evaluate.last_losses = loss_means  # Pashto patch: read by train.py (best checkpoint)
+ 
+     message = "Validation Step {}, Total Loss: {:.4f}, Mel Loss: {:.4f}, Mel PostNet Loss: {:.4f}, Pitch Loss: {:.4f}, Energy Loss: {:.4f}, Duration Loss: {:.4f}".format(
+         *([step] + [l for l in loss_means])
 diff --git a/preprocessor/aishell3.py b/preprocessor/aishell3.py
 index 27b92aa..5208527 100644
 --- a/preprocessor/aishell3.py
@@ -94,8 +106,66 @@ index a2f6648..54409f9 100644
                  wav = wav / max(abs(wav)) * max_wav_value
                  wavfile.write(
                      os.path.join(out_dir, speaker, "{}.wav".format(base_name)),
+diff --git a/preprocessor/preprocessor.py b/preprocessor/preprocessor.py
+index 0c2c118..afd748d 100644
+--- a/preprocessor/preprocessor.py
++++ b/preprocessor/preprocessor.py
+@@ -39,6 +39,9 @@ class Preprocessor:
+ 
+         self.pitch_normalization = config["preprocessing"]["pitch"]["normalization"]
+         self.energy_normalization = config["preprocessing"]["energy"]["normalization"]
++        # Pashto patch: pitch range
++        self.f0_min = config["preprocessing"]["pitch"].get("f0_min", 71.0)
++        self.f0_max = config["preprocessing"]["pitch"].get("f0_max", 800.0)
+ 
+         self.STFT = Audio.stft.TacotronSTFT(
+             config["preprocessing"]["stft"]["filter_length"],
+@@ -139,8 +142,21 @@ class Preprocessor:
+             )
+         )
+ 
+-        random.shuffle(out)
+         out = [r for r in out if r is not None]
++        # Pashto patch: val split (seeded; whole clips)
++        import re
++        out.sort()  # os.listdir order differs between machines
++        random.Random(1234).shuffle(out)
++        clip_of = lambda r: re.sub(r"_\d\d$", "", r.split("|")[0])
++        val_clips, n_val = set(), 0
++        for r in out:
++            if n_val >= self.val_size:
++                break
++            if clip_of(r) not in val_clips:
++                val_clips.add(clip_of(r))
++                n_val += sum(clip_of(x) == clip_of(r) for x in out)
++        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]
++        self.val_size = n_val
+ 
+         # Write metadata
+         with open(os.path.join(self.out_dir, "train.txt"), "w", encoding="utf-8") as f:
+@@ -183,6 +199,8 @@ class Preprocessor:
+             wav.astype(np.float64),
+             self.sampling_rate,
+             frame_period=self.hop_length / self.sampling_rate * 1000,
++            f0_floor=self.f0_min,
++            f0_ceil=self.f0_max,
+         )
+         pitch = pw.stonemask(wav.astype(np.float64), pitch, t, self.sampling_rate)
+ 
+@@ -306,6 +324,11 @@ class Preprocessor:
+         for filename in os.listdir(in_dir):
+             filename = os.path.join(in_dir, filename)
+             values = (np.load(filename) - mean) / std
++            # Pashto patch: clip tracking errors (pitch/energy clip_sigma)
++            feature = os.path.basename(os.path.normpath(in_dir))
++            clip = self.config["preprocessing"].get(feature, {}).get("clip_sigma")
++            if clip:
++                values = np.clip(values, -clip, clip)
+             np.save(filename, values)
+ 
+             max_value = max(max_value, max(values))
 diff --git a/synthesize.py b/synthesize.py
-index 59a682a..430445c 100644
+index 34fda1b..6dc4ffc 100644
 --- a/synthesize.py
 +++ b/synthesize.py
 @@ -19,7 +19,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -269,7 +339,7 @@ index ae99253..65dbf11 100644
 -)
 +symbols = [_pad] + list(_special) + list(_punctuation) + _pashto + _silences
 diff --git a/train.py b/train.py
-index d1891d3..aa6f89a 100644
+index 9a3708b..a5102a0 100644
 --- a/train.py
 +++ b/train.py
 @@ -1,5 +1,7 @@
@@ -280,7 +350,7 @@ index d1891d3..aa6f89a 100644
  
  import torch
  import yaml
-@@ -18,6 +20,25 @@ from evaluate import evaluate
+@@ -18,6 +20,110 @@ from evaluate import evaluate
  device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
  
  
@@ -303,10 +373,95 @@ index d1891d3..aa6f89a 100644
 +        os.remove(os.path.join(ckpt_dir, "{}.pth.tar".format(s)))
 +
 +
++def save_best(model, train_config, step, val_losses):
++    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
++    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
++    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
++    import json
++    ckpt_dir = train_config["path"]["ckpt_path"]
++    info_path = os.path.join(ckpt_dir, "best.json")
++    best = float("inf")
++    if os.path.exists(info_path):
++        with open(info_path) as f:
++            best = json.load(f)["val_total_loss"]
++    if val_losses[0] >= best:
++        return
++    path = os.path.join(ckpt_dir, "best.pth.tar")
++    torch.save({"model": model.module.state_dict()}, path + ".tmp")
++    os.replace(path + ".tmp", path)
++    with open(info_path + ".tmp", "w") as f:
++        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
++                   "val_losses": [float(x) for x in val_losses]}, f)
++    os.replace(info_path + ".tmp", info_path)
++    print("\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
++
++
++# Pashto phone -> closest English (ARPAbet) phone, to start the phone embeddings of a model
++# initialised from the LJSpeech checkpoint from something better than random.
++PASHTO_TO_ARPABET = {
++    "a": "AH1", "\u0251": "AA1", "e": "EH1", "i": "IY1", "o": "OW1", "u": "UW1", "\u0259": "AH0",
++    "b": "B", "p": "P", "t": "T", "d": "D", "k": "K", "\u0261": "G", "q": "K", "m": "M", "n": "N",
++    "\u014b": "NG", "l": "L", "r": "R", "\u027d": "R", "w": "W", "j": "Y", "h": "HH", "s": "S",
++    "z": "Z", "\u0283": "SH", "\u0292": "ZH", "f": "F", "x": "HH", "\u0263": "G",
++    "t\u0361\u0283": "CH", "d\u0361\u0292": "JH", "t\u0361s": "T", "d\u0361z": "Z",
++    "\u0288": "T", "\u0256": "D", "\u0273": "N", "sp": "sp", "spn": "spn", "sil": "sil",
++}
++
++
++def init_from_pretrained(model, path):
++    """Pashto patch: start training from a pretrained FastSpeech2 (ming024 LJSpeech_900000):
++    every tensor with the same shape is copied, except the pitch/energy bin edges (they come
++    from this dataset's stats) and the sinusoid position tables (fixed). The phone embedding
++    table has another size (361 English symbols); each Pashto phone gets the embedding of its
++    closest English phone (PASHTO_TO_ARPABET). Loaded with weights_only=True: tensors and
++    numpy scalars only, no arbitrary pickled code."""
++    import numpy as np
++    from text import cmudict, pinyin
++    from text.symbols import symbols as pashto_symbols
++    safe = [(np._core.multiarray.scalar, "numpy.core.multiarray.scalar"), np.dtype,
++            (type(np.dtype("float64")), "numpy.dtype[float64]")]
++    with torch.serialization.safe_globals(safe):
++        src = torch.load(path, map_location="cpu", weights_only=True)["model"]
++    own = model.state_dict()
++    skip = ("variance_adaptor.pitch_bins", "variance_adaptor.energy_bins")
++    load = {k: v for k, v in src.items() if k in own and v.shape == own[k].shape and k not in skip}
++    english = (["_", "-"] + list("!'(),.:;? ") + list("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
++               + ["@" + s for s in cmudict.valid_symbols] + ["@" + s for s in pinyin.valid_symbols]
++               + ["@sp", "@spn", "@sil"])
++    emb_key = "encoder.src_word_emb.weight"
++    if emb_key in src and src[emb_key].shape[0] == len(english) + 1:  # the table has len(symbols) + 1 rows
++        emb = own[emb_key].clone()
++        mapped = 0
++        for i, sym in enumerate(pashto_symbols):
++            eng = PASHTO_TO_ARPABET.get(sym[1:]) if sym.startswith("@") else sym
++            if eng is not None and (("@" + eng) in english or eng in english):
++                j = english.index("@" + eng if ("@" + eng) in english else eng)
++                emb[i] = src[emb_key][j]
++                mapped += 1
++        load[emb_key] = emb
++        print("phone embeddings: {} of {} symbols from their closest English phone".format(
++            mapped, len(pashto_symbols)))
++    model.load_state_dict(load, strict=False)
++    print("initialised {} of {} tensors from {}".format(len(load), len(own), path))
++
++
++def early_stop(train_config, step):
++    """Pashto patch: True once step.early_stop_patience steps have passed without a new best
++    validation loss (best.json, written by save_best)."""
++    import json
++    patience = train_config["step"].get("early_stop_patience")
++    info = os.path.join(train_config["path"]["ckpt_path"], "best.json")
++    if not patience or not os.path.exists(info):
++        return False
++    with open(info) as f:
++        best_step = json.load(f)["step"]
++    return step - best_step >= patience
++
++
  def main(args, configs):
      print("Prepare training ...")
  
-@@ -29,7 +50,10 @@ def main(args, configs):
+@@ -29,7 +135,10 @@ def main(args, configs):
      )
      batch_size = train_config["optimizer"]["batch_size"]
      group_size = 4  # Set this larger than 1 to enable sorting in Dataset
@@ -318,7 +473,17 @@ index d1891d3..aa6f89a 100644
      loader = DataLoader(
          dataset,
          batch_size=batch_size * group_size,
-@@ -109,6 +133,9 @@ def main(args, configs):
+@@ -39,6 +148,9 @@ def main(args, configs):
+ 
+     # Prepare model
+     model, optimizer = get_model(args, configs, device, train=True)
++    # Pashto patch: pretrained init
++    if args.restore_step == 0 and train_config.get("init_ckpt"):
++        init_from_pretrained(model, train_config["init_ckpt"])
+     model = nn.DataParallel(model)
+     num_param = get_param_num(model)
+     Loss = FastSpeech2Loss(preprocess_config, model_config).to(device)
+@@ -109,6 +221,9 @@ def main(args, configs):
                      outer_bar.write(message1 + message2)
  
                      log(train_logger, step, losses=losses)
@@ -328,7 +493,21 @@ index d1891d3..aa6f89a 100644
  
                  if step % synth_step == 0:
                      fig, wav_reconstruction, wav_prediction, tag = synth_one_sample(
-@@ -166,6 +193,13 @@ def main(args, configs):
+@@ -145,6 +260,13 @@ def main(args, configs):
+                     with open(os.path.join(val_log_path, "log.txt"), "a") as f:
+                         f.write(message + "\n")
+                     outer_bar.write(message)
++                    # Pashto patch: best checkpoint (lowest validation total loss)
++                    save_best(model, train_config, step, evaluate.last_losses)
++                    if early_stop(train_config, step):
++                        save_checkpoint(model, optimizer, train_config, step)
++                        print("\nearly stopping at step {}: no better validation loss for {} steps"
++                              .format(step, train_config["step"]["early_stop_patience"]))
++                        sys.exit(0)
+ 
+                     model.train()
+ 
+@@ -166,6 +288,13 @@ def main(args, configs):
                  outer_bar.update(1)
  
              inner_bar.update(1)

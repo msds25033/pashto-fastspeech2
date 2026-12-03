@@ -29,7 +29,7 @@ _m = {}
 
 
 def load(step=None, run_name="demo4"):
-    """Load checkpoint `step` (None = latest) and the HiFi-GAN vocoder."""
+    """Load checkpoint `step` (None = latest, "best" = lowest validation loss) and the HiFi-GAN vocoder."""
     os.chdir(FS2)  # FastSpeech2's configs and modules use paths relative to it
     sys.path.insert(0, str(FS2))
     from utils.model import get_model, get_vocoder
@@ -38,17 +38,29 @@ def load(step=None, run_name="demo4"):
     pre_dir = Path(cfg[0]["path"]["preprocessed_path"])
     pre_dir.mkdir(parents=True, exist_ok=True)
     for name in ("stats.json", "speakers.json"):
-        if not (pre_dir / name).exists():
-            src = next((d / name for d in (REPO / "runs" / run_name, REPO / "data" / "model" / run_name)
-                        if (d / name).exists()), None)
-            if src is None:
-                sys.exit(f"no {name} for run '{run_name}' in runs/ or data/model/ -- run the preprocess stage")
+        # the run's own copy always wins: pitch/energy ranges differ between runs
+        src = next((d / name for d in (REPO / "runs" / run_name, REPO / "data" / "model" / run_name)
+                    if (d / name).exists()), None)
+        if src is not None:
             shutil.copy(src, pre_dir / name)
+        elif not (pre_dir / name).exists():
+            sys.exit(f"no {name} for run '{run_name}' in runs/ or data/model/ -- run the preprocess stage")
     if step is None:
-        steps = [int(p.name.split(".")[0]) for p in Path(cfg[2]["path"]["ckpt_path"]).glob("*.pth.tar")]
+        steps = [int(p.name.split(".")[0]) for p in Path(cfg[2]["path"]["ckpt_path"]).glob("*.pth.tar")
+                 if p.name.split(".")[0].isdigit()]
         if not steps:
             sys.exit(f"no checkpoints in {FS2 / cfg[2]['path']['ckpt_path']}")
         step = max(steps)
+    # The decoder depth changed between runs (4 layers: demo4, full, v2; 6: from v3 on):
+    # take it from the run's saved config, else count the layers in the checkpoint.
+    run_model = REPO / "runs" / run_name / "config" / "model.yaml"
+    if run_model.exists():
+        cfg[1] = yaml.safe_load(open(run_model, encoding="utf-8"))
+    else:
+        ckpt = Path(cfg[2]["path"]["ckpt_path"]) / f"{step}.pth.tar"
+        keys = torch.load(ckpt, map_location="cpu", weights_only=False)["model"].keys()
+        cfg[1]["transformer"]["decoder_layer"] = len({k.split(".")[2] for k in keys
+                                                      if k.startswith("decoder.layer_stack.")})
     _m.update(cfg=cfg, model=get_model(type("A", (), {"restore_step": step}), cfg, DEVICE, train=False),
               vocoder=get_vocoder(cfg[1], DEVICE))
     print(f"loaded checkpoint {step} on {DEVICE}")

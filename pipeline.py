@@ -257,8 +257,74 @@ def stage_align(args):
 # preprocess
 # ---------------------------------------------------------------------------
 
+def split_utterances(args):
+    """Cut clips with more than --split-seconds of speech at pauses (sp >= --split-pause s)
+    into shorter utterances: <clip>_NN.wav/.lab/.TextGrid replace <clip>.*. Each cut is in
+    the middle of a pause, so every piece keeps half a pause at each end (trimmed later by
+    preprocess.py). Idempotent: pieces are short enough not to be cut again.
+
+    Why: the ~30 s clips gave only 718 training utterances, which FastSpeech2 memorised
+    (validation loss flat after ~2k steps); utterances of ~5-12 s give ~3x as many, and
+    are closer to what is synthesised (a sentence)."""
+    import soundfile as sf
+    import tgt
+    tg_dir, wav_dir = textgrid_dir(args) / args.speaker, corpus_dir(args) / args.speaker
+    n_in = n_out = 0
+    for tg_path in sorted(tg_dir.glob("*.TextGrid")):
+        wav_path = wav_dir / f"{tg_path.stem}.wav"
+        if not wav_path.exists():
+            continue
+        tg = tgt.io.read_textgrid(str(tg_path), include_empty_intervals=True)
+        phones = tg.get_tier_by_name("phones")
+        speech = [iv for iv in phones.intervals if iv.text not in ("sp", "sil", "")]
+        if not speech or speech[-1].end_time - speech[0].start_time <= args.split_seconds:
+            continue
+        s0, e0 = speech[0].start_time, speech[-1].end_time
+        cuts = [(iv.start_time + iv.end_time) / 2 for iv in phones.intervals
+                if iv.text == "sp" and iv.duration() >= args.split_pause
+                and s0 < iv.start_time and iv.end_time < e0]
+        # greedy: the furthest pause that keeps the piece <= split_seconds (or the next one
+        # if there is none), never leaving a piece shorter than 2 s
+        bounds, cur = [], s0
+        while True:
+            rest = [c for c in cuts if c - cur >= 2.0 and e0 - c >= 2.0]
+            if e0 - cur <= args.split_seconds or not rest:
+                break
+            fit = [c for c in rest if c - cur <= args.split_seconds]
+            cur = fit[-1] if fit else rest[0]
+            bounds.append(cur)
+        if not bounds:
+            continue
+        wav, sr = sf.read(str(wav_path))
+        edges = [0.0] + bounds + [tg.end_time]
+        for k, (a, b) in enumerate(zip(edges, edges[1:]), 1):
+            piece = tgt.TextGrid()
+            words = []
+            for tier in tg.tiers:
+                new = tgt.IntervalTier(0, b - a, tier.name)
+                for iv in tier.intervals:
+                    s, e = max(iv.start_time, a), min(iv.end_time, b)
+                    if e - s > 1e-6 and iv.text:
+                        new.add_interval(tgt.Interval(s - a, e - a, iv.text))
+                        if tier.name == "words":
+                            words.append(iv.text)
+                piece.add_tier(new)
+            name = f"{tg_path.stem}_{k:02d}"
+            tgt.io.write_to_file(piece, str(tg_dir / f"{name}.TextGrid"), format="long")
+            sf.write(str(wav_dir / f"{name}.wav"), wav[int(a * sr):int(b * sr)], sr)
+            (wav_dir / f"{name}.lab").write_text(" ".join(words) + "\n", encoding="utf-8")
+            n_out += 1
+        for p in (tg_path, wav_path, wav_dir / f"{tg_path.stem}.lab"):
+            p.unlink(missing_ok=True)
+        n_in += 1
+    if n_in:
+        print(f"split {n_in} clips at pauses into {n_out} utterances of <= ~{args.split_seconds:g} s")
+
+
 def stage_preprocess(args):
     require_setup(args)
+    if args.split_seconds:
+        split_utterances(args)
     n = len(list((textgrid_dir(args) / args.speaker).glob("*.TextGrid")))
     if n == 0:
         sys.exit("no TextGrids -- run the align stage first")
@@ -335,7 +401,10 @@ def stage_train(args):
         ("step", "val_step"): args.val_step,
         ("step", "synth_step"): args.synth_step,
         ("step", "save_step"): args.save_step,
+        ("step", "early_stop_patience"): args.early_stop_patience,
     }
+    if args.init_ckpt:  # top-level key: train.py makes a directory of every path.* entry
+        cfg["init_ckpt"] = str(Path(args.init_ckpt).resolve())
     for (section, key), value in overrides.items():
         if value is not None:
             cfg[section][key] = value
@@ -359,7 +428,10 @@ def stage_train(args):
 
     # Dropout: from config/Pashto/model.yaml, or switched off with --overfit so the model can
     # memorise the training clips. Dropout has no weights, so a checkpoint resumes either way.
-    mcfg = load_yaml(REPO / "config" / DATASET / "model.yaml")
+    # A resumed run keeps its own architecture (decoder_layer changed from 4 to 6 after run v2).
+    saved_model = rd / "config" / "model.yaml"
+    mcfg = load_yaml(saved_model if args.restore_step and saved_model.exists()
+                     else REPO / "config" / DATASET / "model.yaml")
     if args.overfit:
         mcfg["transformer"]["encoder_dropout"] = 0.0
         mcfg["transformer"]["decoder_dropout"] = 0.0
@@ -600,6 +672,11 @@ def main():
     pre_opts.add_argument("--val-size", type=int, help="validation clips (default: 1 below 20 clips, else 5%%)")
     pre_opts.add_argument("--train-on-all", action=argparse.BooleanOptionalAction, default=None,
                           help="also train on the validation clips (default: on below 20 clips)")
+    pre_opts.add_argument("--split-seconds", type=float, default=12.0,
+                          help="cut clips with more speech than this into utterances at pauses "
+                               "(0 = keep whole clips)")
+    pre_opts.add_argument("--split-pause", type=float, default=0.3,
+                          help="shortest pause (sp, seconds) to cut at")
 
     train_opts = argparse.ArgumentParser(add_help=False)
     train_opts.add_argument("--steps", type=int, help="total training steps (config: total_step)")
@@ -620,6 +697,11 @@ def main():
                             help="also save a checkpoint at the end of every epoch (the save-step ones are "
                                  "always kept; of the others only the newest --keep-last)")
     train_opts.add_argument("--keep-last", type=int, help="epoch checkpoints to keep (default 2)")
+    train_opts.add_argument("--init-ckpt", help="new run: start from this pretrained FastSpeech2 checkpoint "
+                                                "(e.g. ming024's LJSpeech 900000.pth.tar)")
+    train_opts.add_argument("--early-stop-patience", type=int,
+                            help="stop after this many steps without a better validation loss "
+                                 "(config: step.early_stop_patience; 0 = never)")
     train_opts.add_argument("--time-limit", type=float, metavar="HOURS",
                             help="stop cleanly, with a checkpoint, at the first epoch end after this many hours")
 

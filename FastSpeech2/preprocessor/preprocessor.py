@@ -39,6 +39,9 @@ class Preprocessor:
 
         self.pitch_normalization = config["preprocessing"]["pitch"]["normalization"]
         self.energy_normalization = config["preprocessing"]["energy"]["normalization"]
+        # Pashto patch: pitch range
+        self.f0_min = config["preprocessing"]["pitch"].get("f0_min", 71.0)
+        self.f0_max = config["preprocessing"]["pitch"].get("f0_max", 800.0)
 
         self.STFT = Audio.stft.TacotronSTFT(
             config["preprocessing"]["stft"]["filter_length"],
@@ -139,8 +142,21 @@ class Preprocessor:
             )
         )
 
-        random.shuffle(out)
         out = [r for r in out if r is not None]
+        # Pashto patch: val split (seeded; whole clips)
+        import re
+        out.sort()  # os.listdir order differs between machines
+        random.Random(1234).shuffle(out)
+        clip_of = lambda r: re.sub(r"_\d\d$", "", r.split("|")[0])
+        val_clips, n_val = set(), 0
+        for r in out:
+            if n_val >= self.val_size:
+                break
+            if clip_of(r) not in val_clips:
+                val_clips.add(clip_of(r))
+                n_val += sum(clip_of(x) == clip_of(r) for x in out)
+        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]
+        self.val_size = n_val
 
         # Write metadata
         with open(os.path.join(self.out_dir, "train.txt"), "w", encoding="utf-8") as f:
@@ -183,6 +199,8 @@ class Preprocessor:
             wav.astype(np.float64),
             self.sampling_rate,
             frame_period=self.hop_length / self.sampling_rate * 1000,
+            f0_floor=self.f0_min,
+            f0_ceil=self.f0_max,
         )
         pitch = pw.stonemask(wav.astype(np.float64), pitch, t, self.sampling_rate)
 
@@ -306,6 +324,11 @@ class Preprocessor:
         for filename in os.listdir(in_dir):
             filename = os.path.join(in_dir, filename)
             values = (np.load(filename) - mean) / std
+            # Pashto patch: clip tracking errors (pitch/energy clip_sigma)
+            feature = os.path.basename(os.path.normpath(in_dir))
+            clip = self.config["preprocessing"].get(feature, {}).get("clip_sigma")
+            if clip:
+                values = np.clip(values, -clip, clip)
             np.save(filename, values)
 
             max_value = max(max_value, max(values))

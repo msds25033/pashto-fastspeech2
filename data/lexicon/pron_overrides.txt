@@ -1,3 +1,118 @@
 # Hand-written pronunciations: word<TAB>phones. Merged into the lexicon by --extra-lexicon.
 # The hesitation sound "eh..." that speakers make while thinking (216 clips in your data).
 ېٔ	e
+
+# Word-final ـهٔ / ۀ is one vowel, ə, in this (Yusufzai) speech: the G2P gave i, e, ə i, a i or h i
+# (پهٔ 'p h i', کهٔ 'k h i', څهٔ 't͡s ə e i'). Free phoneme decoding of the clips hears pa/pə, ka/kə, sə.
+اتهٔ	a t ə	# was a t i
+اسوهٔ	a s a w ə	# was a s a w a h
+اوبهٔ	u b ə	# was u b a i
+اودهٔ	u d ə	# was u d h i
+اووهٔ	u w ə	# was u w a h i
+بهٔ	b ə	# was b i
+ترهٔ	t a r ə	# was t a r h i
+ترېنهٔ	t r e n ə	# was t r e n i
+تزکیهٔ	t a z k i j ə	# was t a z k i i
+تهٔ	t ə	# was t a i
+تیارهٔ	t j ɑ r ə	# was t j ɑ r ə i
+تېرهٔ	t e r ə	# was t e r a i
+خلهٔ	x u l ə	# was x l h i
+خوارهٔ	x w ɑ r ə	# was x w ɑ r ə i
+خُلهٔ	x u l ə	# was x u l i
+دغهٔ	d a ɣ ə	# was d a ɣ e
+دهٔ	d ə	# was d h ɑ
+دَدهٔ	d a d ə	# was d a d h i
+راتلهٔ	r ɑ t ə l ə	# was r ɑ t ə l
+رانهٔ	r ɑ n ə	# was r ɑ n i
+راووتهٔ	r ɑ w a t ə	# was r ɑ w a t a
+روضهٔ	r a w z ə	# was r w z a
+زنانهٔ	z a n ɑ n ə	# was z a n ɑ n i
+زهٔ	z ə	# was z ə h i
+زړهٔ	z ɽ ə	# was z ɽ ə
+شرمېدهٔ	ʃ a r m e d ə	# was ʃ a r m e d ə i
+شپیتهٔ	ʃ p e t ə	# was ʃ p i t i
+شپېتهٔ	ʃ p e t ə	# was ʃ p e t i
+لاړهٔ	l ɑ ɽ ə	# was l ɑ ɽ i
+لهٔ	l ə	# was l a h i
+مارغهٔ	m ɑ r ɣ ə	# was m ɑ r ɣ e
+مازغهٔ	m ɑ z ɣ ə	# was m ɑ z ɣ
+مهٔ	m ə	# was m i
+مړهٔ	m a ɽ ə	# was m a ɽ ə i
+مېلمانهٔ	m e l m ɑ n ə	# was m e l m ɑ n i
+نهٔ	n ə	# was n i
+هغهٔ	h a ɣ ə	# was h a ɣ e
+وادهٔ	w ɑ d ə	# was w ɑ d h i
+وانهٔ	w ɑ n ə	# was w ɑ n i
+واړهٔ	w ɑ ɽ ə	# was w ɑ ɽ ə i
+ودرېدهٔ	w a d r e d ə	# was w a d r e d ə h i
+ودهٔ	w u d ə	# was w u d h i
+ورسېدهٔ	w a r a s e d ə	# was w a r a s e d a i
+وضهٔ	w a z ə	# was w a d z h a
+ولیدهٔ	w a l i d ə	# was w a l i d i
+ونهٔ	w u n ə	# was w u n i
+وهٔ	w ə	# was w h i
+وودهٔ	w u d ə	# was u d a
+ووهٔ	w u w ə	# was w h i
+وکتهٔ	w a k a t ə	# was w a k a t e
+وکړهٔ	w u k ɽ ə	# was w u k ɽ ə i
+وېښتهٔ	w e x t ə	# was w e x t a i
+پنځهٔ	p i n d͡z ə	# was p i n d͡z a
+پهٔ	p ə	# was p h i
+پوهېدهٔ	p o h e d ə	# was p o h e d ə i
+پښتانهٔ	p a x t ɑ n ə	# was p a x t ɑ n i
+پښهٔ	p a x ə	# was p a x e
+پېژندهٔ	p e ʒ a n d ə	# was p e ʒ a n d a i
+څهٔ	t͡s ə	# was t͡s ə e i
+چاړهٔ	t͡ʃ ɑ ɽ ə	# was t͡ʃ ɑ ɽ ə i
+ډکهٔ	ɖ a k ə	# was ɖ a k e
+ښهٔ	x ə	# was x i
+کارغهٔ	k ɑ r ɣ ə	# was k ɑ r ɣ i
+کهٔ	k ə	# was k h i
+کړهٔ	k ɽ ə	# was k ɽ a i
+# G2P errors in frequent words: consonants dropped (شی 'i'), غ as ɡ (هغه), ح dropped or as x.
+شی	ʃ i	# was i
+هغه	h a ɣ a	# was h a ɡ a
+هغې	h a ɣ e	# was h a ɡ e
+علیه	a l a j h i	# was a l a j h
+عليه	a l a j h i	# was a l a j h
+جل	d͡ʒ a l	# was d͡ʒ a
+السلام	a s a l ɑ m	# was a s a l a m
+نن	n a n	# was a n
+ځل	d͡z a l	# was d͡z ə
+ژوند	ʒ w a n d	# was w a n d
+ژوندی	ʒ w a n d i	# was w a n d a j
+خوښ	x w a x	# was x u
+عنه	a n h u	# was a n h u
+روح	r u h	# was r u
+عقل	a q l	# was a q u
+جسم	d͡ʒ i s m	# was d͡ʒ a m
+چل	t͡ʃ a l	# was t͡ʃ a
+بچ	b a t͡ʃ	# was b a t i
+رحمت	r a h m a t	# was r a x m a t
+رحمة	r a h m a t	# was r a x m a t
+احترام	e h t i r ɑ m	# was i x t i r ɑ m
+نحوست	n a h u s a t	# was n x u s t
+محفوظ	m a h f u z	# was m a h u z
+سُبْحَانَ	s u b h ɑ n a	# was s u b ɑ n a
+ګاډے	ɡ ɑ ɖ e	# was ɡ ɑ ɽ e
+ګاډو	ɡ ɑ ɖ o	# was ɡ ɑ ɽ o
+جبرئیل	d͡ʒ a b r ɑ i l	# was d͡ʒ a r i l
+تشریح	t a ʃ r i h	# was t a ʃ r i
+مباح	m u b ɑ h	# was m b ɑ
+سعادت	s a ɑ d a t	# was n a ɑ d a t
+نماښام	n m ɑ x ɑ m	# was n u m ɑ ɑ m
+عالم	ɑ l a m	# was ɑ h ə m
+محتاج	m u h t ɑ d͡ʒ	# was m u x t ɑ d ʒ
+ژر	ʒ ə r	# was z ə r
+جذبه	d͡ʒ a z b a	# was d͡ʒ a ŋ b a
+باغ	b ɑ ɣ	# was b ɑ
+رغبت	r a ɣ b a t	# was r u ɣ a t
+نبوت	n u b u w a t	# was n u a w a t
+شمس	ʃ a m s	# was ʃ ə m a
+جرمانه	d͡ʒ u r m ɑ n a	# was d͡ʒ u m ɑ n a
+ضرب	z a r b	# was a r i b
+حَبِيبَتَانِ	h a b i b a t ɑ n i	# was x a b i b a t a n i
+تنګدستیٔ	t a ŋ ɡ d a s t i	# was t a ŋ d a s t j a
+نژدے	n ə ʒ d e	# was n ə z d e
+جګر	d͡ʒ i ɡ a r	# was d͡ʒ a d a
+دننه	d a n n a	# was d a n a

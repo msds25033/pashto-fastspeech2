@@ -24,6 +24,8 @@ How
      before it ends where the quiet starts and the next phone starts where it
      ends (CTC spikes sit a little after a phone's onset). Leading and trailing
      audio is "sp" too, up to where the sound starts/stops.
+  4. Clips listed in --exclude (data/excluded_clips.txt: transcript and audio do
+     not match) are skipped.
 
 Usage (from the repo root):
     python dataset_tools/ctc_to_textgrids.py --ctc-dir ../pashto_dataset/textgrids \
@@ -314,6 +316,8 @@ def main():
                     help="a phone still longer than this (s) marks a transcript/audio mismatch")
     ap.add_argument("--min-keep", type=float, default=3.0,
                     help="clips with a bad span keep their longest clean stretch if it is this long (s)")
+    ap.add_argument("--exclude", type=Path, default=REPO / "data" / "excluded_clips.txt",
+                    help="clips to skip, one name per line ('#' = comment)")
     ap.add_argument("--zip", type=Path, help="also write a zip laid out like pashto_aligned.zip")
     args = ap.parse_args()
     warnings.filterwarnings("ignore")
@@ -322,6 +326,10 @@ def main():
     rows = load_metadata(args.data_dir / "metadata.csv")
     if args.clips:
         rows = [r for r in rows if any(fnmatch.fnmatch(Path(r[0]).stem, p) for p in args.clips)]
+    excluded = set()
+    if args.exclude and args.exclude.exists():
+        excluded = {ln.split("#", 1)[0].split()[0] for ln in args.exclude.read_text(encoding="utf-8").splitlines()
+                    if ln.split("#", 1)[0].strip()}
     args.out.mkdir(parents=True, exist_ok=True)
     ctc_dir = Path(args.ctc_dir)
     stats = collections.Counter()
@@ -329,6 +337,10 @@ def main():
     kept_time = [0.0, 0.0]                       # speech kept, speech in total (s)
     for n, (name, text) in enumerate(rows, 1):
         stem = Path(name).stem
+        if stem in excluded:
+            stats["excluded (data/excluded_clips.txt)"] += 1
+            (args.out / f"{stem}.TextGrid").unlink(missing_ok=True)
+            continue
         ctc_path = ctc_dir / f"{stem}.TextGrid"
         if not ctc_path.exists():
             stats["no CTC TextGrid"] += 1

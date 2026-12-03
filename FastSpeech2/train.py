@@ -39,6 +39,91 @@ def save_checkpoint(model, optimizer, train_config, step):
         os.remove(os.path.join(ckpt_dir, "{}.pth.tar".format(s)))
 
 
+def save_best(model, train_config, step, val_losses):
+    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
+    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
+    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
+    import json
+    ckpt_dir = train_config["path"]["ckpt_path"]
+    info_path = os.path.join(ckpt_dir, "best.json")
+    best = float("inf")
+    if os.path.exists(info_path):
+        with open(info_path) as f:
+            best = json.load(f)["val_total_loss"]
+    if val_losses[0] >= best:
+        return
+    path = os.path.join(ckpt_dir, "best.pth.tar")
+    torch.save({"model": model.module.state_dict()}, path + ".tmp")
+    os.replace(path + ".tmp", path)
+    with open(info_path + ".tmp", "w") as f:
+        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
+                   "val_losses": [float(x) for x in val_losses]}, f)
+    os.replace(info_path + ".tmp", info_path)
+    print("\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
+
+
+# Pashto phone -> closest English (ARPAbet) phone, to start the phone embeddings of a model
+# initialised from the LJSpeech checkpoint from something better than random.
+PASHTO_TO_ARPABET = {
+    "a": "AH1", "\u0251": "AA1", "e": "EH1", "i": "IY1", "o": "OW1", "u": "UW1", "\u0259": "AH0",
+    "b": "B", "p": "P", "t": "T", "d": "D", "k": "K", "\u0261": "G", "q": "K", "m": "M", "n": "N",
+    "\u014b": "NG", "l": "L", "r": "R", "\u027d": "R", "w": "W", "j": "Y", "h": "HH", "s": "S",
+    "z": "Z", "\u0283": "SH", "\u0292": "ZH", "f": "F", "x": "HH", "\u0263": "G",
+    "t\u0361\u0283": "CH", "d\u0361\u0292": "JH", "t\u0361s": "T", "d\u0361z": "Z",
+    "\u0288": "T", "\u0256": "D", "\u0273": "N", "sp": "sp", "spn": "spn", "sil": "sil",
+}
+
+
+def init_from_pretrained(model, path):
+    """Pashto patch: start training from a pretrained FastSpeech2 (ming024 LJSpeech_900000):
+    every tensor with the same shape is copied, except the pitch/energy bin edges (they come
+    from this dataset's stats) and the sinusoid position tables (fixed). The phone embedding
+    table has another size (361 English symbols); each Pashto phone gets the embedding of its
+    closest English phone (PASHTO_TO_ARPABET). Loaded with weights_only=True: tensors and
+    numpy scalars only, no arbitrary pickled code."""
+    import numpy as np
+    from text import cmudict, pinyin
+    from text.symbols import symbols as pashto_symbols
+    safe = [(np._core.multiarray.scalar, "numpy.core.multiarray.scalar"), np.dtype,
+            (type(np.dtype("float64")), "numpy.dtype[float64]")]
+    with torch.serialization.safe_globals(safe):
+        src = torch.load(path, map_location="cpu", weights_only=True)["model"]
+    own = model.state_dict()
+    skip = ("variance_adaptor.pitch_bins", "variance_adaptor.energy_bins")
+    load = {k: v for k, v in src.items() if k in own and v.shape == own[k].shape and k not in skip}
+    english = (["_", "-"] + list("!'(),.:;? ") + list("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+               + ["@" + s for s in cmudict.valid_symbols] + ["@" + s for s in pinyin.valid_symbols]
+               + ["@sp", "@spn", "@sil"])
+    emb_key = "encoder.src_word_emb.weight"
+    if emb_key in src and src[emb_key].shape[0] == len(english) + 1:  # the table has len(symbols) + 1 rows
+        emb = own[emb_key].clone()
+        mapped = 0
+        for i, sym in enumerate(pashto_symbols):
+            eng = PASHTO_TO_ARPABET.get(sym[1:]) if sym.startswith("@") else sym
+            if eng is not None and (("@" + eng) in english or eng in english):
+                j = english.index("@" + eng if ("@" + eng) in english else eng)
+                emb[i] = src[emb_key][j]
+                mapped += 1
+        load[emb_key] = emb
+        print("phone embeddings: {} of {} symbols from their closest English phone".format(
+            mapped, len(pashto_symbols)))
+    model.load_state_dict(load, strict=False)
+    print("initialised {} of {} tensors from {}".format(len(load), len(own), path))
+
+
+def early_stop(train_config, step):
+    """Pashto patch: True once step.early_stop_patience steps have passed without a new best
+    validation loss (best.json, written by save_best)."""
+    import json
+    patience = train_config["step"].get("early_stop_patience")
+    info = os.path.join(train_config["path"]["ckpt_path"], "best.json")
+    if not patience or not os.path.exists(info):
+        return False
+    with open(info) as f:
+        best_step = json.load(f)["step"]
+    return step - best_step >= patience
+
+
 def main(args, configs):
     print("Prepare training ...")
 
@@ -63,6 +148,9 @@ def main(args, configs):
 
     # Prepare model
     model, optimizer = get_model(args, configs, device, train=True)
+    # Pashto patch: pretrained init
+    if args.restore_step == 0 and train_config.get("init_ckpt"):
+        init_from_pretrained(model, train_config["init_ckpt"])
     model = nn.DataParallel(model)
     num_param = get_param_num(model)
     Loss = FastSpeech2Loss(preprocess_config, model_config).to(device)
@@ -172,6 +260,13 @@ def main(args, configs):
                     with open(os.path.join(val_log_path, "log.txt"), "a") as f:
                         f.write(message + "\n")
                     outer_bar.write(message)
+                    # Pashto patch: best checkpoint (lowest validation total loss)
+                    save_best(model, train_config, step, evaluate.last_losses)
+                    if early_stop(train_config, step):
+                        save_checkpoint(model, optimizer, train_config, step)
+                        print("\nearly stopping at step {}: no better validation loss for {} steps"
+                              .format(step, train_config["step"]["early_stop_patience"]))
+                        sys.exit(0)
 
                     model.train()
 

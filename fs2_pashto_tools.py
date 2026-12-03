@@ -256,6 +256,97 @@ def save_checkpoint(model, optimizer, train_config, step):
 
 '''
 
+TRAIN_BEST_FN = '''
+
+def save_best(model, train_config, step, val_losses):
+    """Pashto patch: keep the model with the lowest validation total loss as best.pth.tar
+    (model weights only), with best.json next to it: {"step", "val_total_loss", "val_losses"}.
+    best.json carries over between sessions, so a resumed run only replaces a real improvement."""
+    import json
+    ckpt_dir = train_config["path"]["ckpt_path"]
+    info_path = os.path.join(ckpt_dir, "best.json")
+    best = float("inf")
+    if os.path.exists(info_path):
+        with open(info_path) as f:
+            best = json.load(f)["val_total_loss"]
+    if val_losses[0] >= best:
+        return
+    path = os.path.join(ckpt_dir, "best.pth.tar")
+    torch.save({"model": model.module.state_dict()}, path + ".tmp")
+    os.replace(path + ".tmp", path)
+    with open(info_path + ".tmp", "w") as f:
+        json.dump({"step": step, "val_total_loss": float(val_losses[0]),
+                   "val_losses": [float(x) for x in val_losses]}, f)
+    os.replace(info_path + ".tmp", info_path)
+    print("\\nnew best validation loss {:.4f} at step {} -> best.pth.tar".format(val_losses[0], step))
+
+'''
+
+TRAIN_INIT_FN = '''
+
+# Pashto phone -> closest English (ARPAbet) phone, to start the phone embeddings of a model
+# initialised from the LJSpeech checkpoint from something better than random.
+PASHTO_TO_ARPABET = {
+    "a": "AH1", "\\u0251": "AA1", "e": "EH1", "i": "IY1", "o": "OW1", "u": "UW1", "\\u0259": "AH0",
+    "b": "B", "p": "P", "t": "T", "d": "D", "k": "K", "\\u0261": "G", "q": "K", "m": "M", "n": "N",
+    "\\u014b": "NG", "l": "L", "r": "R", "\\u027d": "R", "w": "W", "j": "Y", "h": "HH", "s": "S",
+    "z": "Z", "\\u0283": "SH", "\\u0292": "ZH", "f": "F", "x": "HH", "\\u0263": "G",
+    "t\\u0361\\u0283": "CH", "d\\u0361\\u0292": "JH", "t\\u0361s": "T", "d\\u0361z": "Z",
+    "\\u0288": "T", "\\u0256": "D", "\\u0273": "N", "sp": "sp", "spn": "spn", "sil": "sil",
+}
+
+
+def init_from_pretrained(model, path):
+    """Pashto patch: start training from a pretrained FastSpeech2 (ming024 LJSpeech_900000):
+    every tensor with the same shape is copied, except the pitch/energy bin edges (they come
+    from this dataset's stats) and the sinusoid position tables (fixed). The phone embedding
+    table has another size (361 English symbols); each Pashto phone gets the embedding of its
+    closest English phone (PASHTO_TO_ARPABET). Loaded with weights_only=True: tensors and
+    numpy scalars only, no arbitrary pickled code."""
+    import numpy as np
+    from text import cmudict, pinyin
+    from text.symbols import symbols as pashto_symbols
+    safe = [(np._core.multiarray.scalar, "numpy.core.multiarray.scalar"), np.dtype,
+            (type(np.dtype("float64")), "numpy.dtype[float64]")]
+    with torch.serialization.safe_globals(safe):
+        src = torch.load(path, map_location="cpu", weights_only=True)["model"]
+    own = model.state_dict()
+    skip = ("variance_adaptor.pitch_bins", "variance_adaptor.energy_bins")
+    load = {k: v for k, v in src.items() if k in own and v.shape == own[k].shape and k not in skip}
+    english = (["_", "-"] + list("!'(),.:;? ") + list("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+               + ["@" + s for s in cmudict.valid_symbols] + ["@" + s for s in pinyin.valid_symbols]
+               + ["@sp", "@spn", "@sil"])
+    emb_key = "encoder.src_word_emb.weight"
+    if emb_key in src and src[emb_key].shape[0] == len(english) + 1:  # the table has len(symbols) + 1 rows
+        emb = own[emb_key].clone()
+        mapped = 0
+        for i, sym in enumerate(pashto_symbols):
+            eng = PASHTO_TO_ARPABET.get(sym[1:]) if sym.startswith("@") else sym
+            if eng is not None and (("@" + eng) in english or eng in english):
+                j = english.index("@" + eng if ("@" + eng) in english else eng)
+                emb[i] = src[emb_key][j]
+                mapped += 1
+        load[emb_key] = emb
+        print("phone embeddings: {} of {} symbols from their closest English phone".format(
+            mapped, len(pashto_symbols)))
+    model.load_state_dict(load, strict=False)
+    print("initialised {} of {} tensors from {}".format(len(load), len(own), path))
+
+
+def early_stop(train_config, step):
+    """Pashto patch: True once step.early_stop_patience steps have passed without a new best
+    validation loss (best.json, written by save_best)."""
+    import json
+    patience = train_config["step"].get("early_stop_patience")
+    info = os.path.join(train_config["path"]["ckpt_path"], "best.json")
+    if not patience or not os.path.exists(info):
+        return False
+    with open(info) as f:
+        best_step = json.load(f)["step"]
+    return step - best_step >= patience
+
+'''
+
 # (file, marker that shows the patch is already in, [(old, new), ...])
 PATCHES = [
     ("train.py", "Pashto patch: tiny datasets", [(
@@ -290,6 +381,83 @@ PATCHES = [
          "            print(\"\\ntime limit reached: stopped after step {}\".format(step - 1))\n"
          "            sys.exit(0)\n"
          "        epoch += 1\n"),
+    ]),
+    # Validation loss stops improving long before training loss (a small dataset): keep the
+    # best model by validation loss. evaluate() exposes its losses for that.
+    ("evaluate.py", "evaluate.last_losses", [
+        ("    loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]\n",
+         "    loss_means = [loss_sum / len(dataset) for loss_sum in loss_sums]\n"
+         "    evaluate.last_losses = loss_means  # Pashto patch: read by train.py (best checkpoint)\n"),
+    ]),
+    ("train.py", "Pashto patch: best checkpoint", [
+        ("\n\ndef main(args, configs):", TRAIN_BEST_FN + "\ndef main(args, configs):"),
+        ("                    outer_bar.write(message)\n\n                    model.train()\n",
+         "                    outer_bar.write(message)\n"
+         "                    # Pashto patch: best checkpoint (lowest validation total loss)\n"
+         "                    save_best(model, train_config, step, evaluate.last_losses)\n\n"
+         "                    model.train()\n"),
+    ]),
+    # Small dataset: start from a pretrained FastSpeech2 (train.yaml init_ckpt, only
+    # for a new run) and stop once validation has not improved for step.early_stop_patience
+    # steps (run v2 stopped improving at step 7000 of 40000).
+    ("train.py", "Pashto patch: pretrained init", [
+        ("\n\ndef main(args, configs):", TRAIN_INIT_FN + "\ndef main(args, configs):"),
+        ("    model, optimizer = get_model(args, configs, device, train=True)\n",
+         "    model, optimizer = get_model(args, configs, device, train=True)\n"
+         "    # Pashto patch: pretrained init\n"
+         "    if args.restore_step == 0 and train_config.get(\"init_ckpt\"):\n"
+         "        init_from_pretrained(model, train_config[\"init_ckpt\"])\n"),
+        ("                    save_best(model, train_config, step, evaluate.last_losses)\n",
+         "                    save_best(model, train_config, step, evaluate.last_losses)\n"
+         "                    if early_stop(train_config, step):\n"
+         "                        save_checkpoint(model, optimizer, train_config, step)\n"
+         "                        print(\"\\nearly stopping at step {}: no better validation loss for {} steps\"\n"
+         "                              .format(step, train_config[\"step\"][\"early_stop_patience\"]))\n"
+         "                        sys.exit(0)\n"),
+    ]),
+    # Pitch: pyworld's default search range (71-800 Hz) lets octave errors through on noisy
+    # speech (2.6% of this speaker's phones were > 3 sd off, up to 800 Hz). Narrow it to the
+    # speaker (preprocessing.pitch.f0_min/f0_max), and clip normalised pitch/energy to
+    # +-clip_sigma: the outliers also stretch the min/max that the 256 variance bins span.
+    ("preprocessor/preprocessor.py", "Pashto patch: pitch range", [
+        ('        self.energy_normalization = config["preprocessing"]["energy"]["normalization"]\n',
+         '        self.energy_normalization = config["preprocessing"]["energy"]["normalization"]\n'
+         '        # Pashto patch: pitch range\n'
+         '        self.f0_min = config["preprocessing"]["pitch"].get("f0_min", 71.0)\n'
+         '        self.f0_max = config["preprocessing"]["pitch"].get("f0_max", 800.0)\n'),
+        ("            frame_period=self.hop_length / self.sampling_rate * 1000,\n",
+         "            frame_period=self.hop_length / self.sampling_rate * 1000,\n"
+         "            f0_floor=self.f0_min,\n"
+         "            f0_ceil=self.f0_max,\n"),
+        ("            values = (np.load(filename) - mean) / std\n",
+         "            values = (np.load(filename) - mean) / std\n"
+         "            # Pashto patch: clip tracking errors (pitch/energy clip_sigma)\n"
+         "            feature = os.path.basename(os.path.normpath(in_dir))\n"
+         "            clip = self.config[\"preprocessing\"].get(feature, {}).get(\"clip_sigma\")\n"
+         "            if clip:\n"
+         "                values = np.clip(values, -clip, clip)\n"),
+    ]),
+    # Validation split: upstream shuffles unseeded (every run validated on different
+    # utterances, so runs could not be compared) and per utterance, so the pieces of a clip
+    # cut at pauses (<clip>_NN, pipeline.py --split-seconds) landed in both train and val.
+    # Seeded, and whole clips go to validation: speech the model never heard.
+    ("preprocessor/preprocessor.py", "Pashto patch: val split", [
+        ("        random.shuffle(out)\n        out = [r for r in out if r is not None]\n",
+         "        out = [r for r in out if r is not None]\n"
+         "        # Pashto patch: val split (seeded; whole clips)\n"
+         "        import re\n"
+         "        out.sort()  # os.listdir order differs between machines\n"
+         "        random.Random(1234).shuffle(out)\n"
+         "        clip_of = lambda r: re.sub(r\"_\\d\\d$\", \"\", r.split(\"|\")[0])\n"
+         "        val_clips, n_val = set(), 0\n"
+         "        for r in out:\n"
+         "            if n_val >= self.val_size:\n"
+         "                break\n"
+         "            if clip_of(r) not in val_clips:\n"
+         "                val_clips.add(clip_of(r))\n"
+         "                n_val += sum(clip_of(x) == clip_of(r) for x in out)\n"
+         "        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]\n"
+         "        self.val_size = n_val\n"),
     ]),
     # Energy targets reach the loss as float64 (normalised values become float64 under
     # NumPy 2) while predictions are float32 -> "Found dtype Double but expected Float" in

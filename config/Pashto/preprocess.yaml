@@ -25,9 +25,16 @@ preprocessing:
   # phoneme_level + normalization, as in FastSpeech2's default LJSpeech config. With
   # frame_level the unvoiced frames keep pitch 0 (only phoneme_level interpolates them),
   # and the model's "log" pitch bins then start at log(0) -> NaN.
+  # f0_min/f0_max: pitch search range for this (male) speaker; pyworld's default 71-800 Hz
+  # gave octave errors up to 800 Hz (typical range 77-282 Hz). clip_sigma: normalised
+  # values beyond +-4 sd are tracking errors; clipped (Pashto patch in preprocessor.py).
   pitch:
     feature: "phoneme_level" # support 'phoneme_level' or 'frame_level'
     normalization: True
+    f0_min: 60
+    f0_max: 400
+    clip_sigma: 4
   energy:
     feature: "phoneme_level" # support 'phoneme_level' or 'frame_level'
     normalization: True
+    clip_sigma: 4
