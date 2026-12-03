@@ -17,10 +17,10 @@ Helpers for training ming024/FastSpeech2 on Pashto. Four sub-commands:
                  every phone label is in your phone set.
 
 Examples (Colab):
-  python fs2_pashto_tools.py symbols --repo /content/FastSpeech2 \
+  python src/fs2_pashto_tools.py symbols --repo /content/FastSpeech2 \
       --phones /content/nemo-pashto-g2p-conformer/lexicon/pashto-lexicon.phones.txt
-  python fs2_pashto_tools.py modernize --repo /content/FastSpeech2
-  python fs2_pashto_tools.py fix-textgrids \
+  python src/fs2_pashto_tools.py modernize --repo /content/FastSpeech2
+  python src/fs2_pashto_tools.py fix-textgrids \
       --textgrid-dir /content/FastSpeech2/preprocessed_data/Pashto/TextGrid \
       --phones /content/nemo-pashto-g2p-conformer/lexicon/pashto-lexicon.phones.txt
 """
@@ -459,6 +459,12 @@ PATCHES = [
          "        out = [r for r in out if clip_of(r) in val_clips] + [r for r in out if clip_of(r) not in val_clips]\n"
          "        self.val_size = n_val\n"),
     ]),
+    # Upstream bug: the energy predictions are scaled with p_control (pitch) instead of
+    # e_control, so tts.speak(pitch=...) would change the loudness contour too.
+    ("model/modules.py", "energy_target, src_mask, e_control", [
+        ("energy_target, src_mask, p_control", "energy_target, src_mask, e_control"),
+        ("energy_target, mel_mask, p_control", "energy_target, mel_mask, e_control"),
+    ]),
     # Energy targets reach the loss as float64 (normalised values become float64 under
     # NumPy 2) while predictions are float32 -> "Found dtype Double but expected Float" in
     # backward on CUDA. Pitch already had .float(); give energy the same.
@@ -594,7 +600,7 @@ def main():
 
     p = sub.add_parser("patch")
     p.add_argument("--repo", required=True, help="FastSpeech2 folder")
-    p.add_argument("--cleaners-snippet", default=str(Path(__file__).parent / "patches" / "pashto_cleaners.py"),
+    p.add_argument("--cleaners-snippet", default=str(Path(__file__).resolve().parent.parent / "lib" / "patches" / "pashto_cleaners.py"),
                    help="code appended to text/cleaners.py (defines pashto_cleaners)")
     p.set_defaults(fn=cmd_patch)
 

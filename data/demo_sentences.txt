@@ -1,4 +1,4 @@
-# Sentences for `python pipeline.py synthesize`. One per line: output_name|Pashto text
+# Sentences for `python src/pipeline.py synthesize`. One per line: output_name|Pashto text
 # ("#" lines are ignored). Words missing from the lexicon are skipped with a warning.
 #
 # seen: taken from clip 1_crop-001, one of the 4 demo training clips

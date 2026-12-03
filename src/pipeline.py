@@ -3,7 +3,7 @@
 Pashto text-to-speech with ming024/FastSpeech2 -- the Colab notebook steps as
 one command-line tool. Run the stages in order, or all of them with `all`:
 
-  setup        prepare the bundled FastSpeech2/ (already patched for Pashto; the
+  setup        prepare the bundled lib/FastSpeech2/ (already patched for Pashto; the
                patches are re-applied idempotently), unzip the HiFi-GAN vocoder,
                install the configs, lexicon and phone set
   install-mfa  (Linux / Colab) install Montreal Forced Aligner with micromamba
@@ -19,11 +19,11 @@ one command-line tool. Run the stages in order, or all of them with `all`:
                with the originals (audio side by side, spectrograms, metrics)
 
 Everything for one experiment (metrics, curves, logs, configs, audio) is
-collected in runs/<run-name>/. FastSpeech2/ is ming024/FastSpeech2, bundled and
+collected in runs/<run-name>/. lib/FastSpeech2/ is ming024/FastSpeech2, bundled and
 patched; the corpus, features and checkpoints it generates are git-ignored.
 
 Demo on the 4 sample clips (see README.md for Colab):
-    python pipeline.py all --clips "1_crop-00[1-4]" --steps 3000
+    python src/pipeline.py all --clips "1_crop-00[1-4]" --steps 3000
 """
 
 import argparse
@@ -39,8 +39,10 @@ import time
 import zipfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent
-sys.path.insert(0, str(REPO / "dataset_tools"))
+SRC = Path(__file__).resolve().parent      # src/: this code
+REPO = SRC.parent                          # repo root: config/, data/, runs/, lib/
+FS2_DIR = REPO / "lib" / "FastSpeech2"      # bundled ming024/FastSpeech2
+sys.path.insert(0, str(SRC / "dataset_tools"))
 
 DATASET = "Pashto"
 LOSS_NAMES = ["total_loss", "mel_loss", "mel_postnet_loss", "pitch_loss", "energy_loss",
@@ -61,7 +63,7 @@ def run(cmd, cwd=None):
 
 
 def tools(*args):
-    run([sys.executable, REPO / "fs2_pashto_tools.py", *args])
+    run([sys.executable, SRC / "fs2_pashto_tools.py", *args])
 
 
 def load_yaml(path):
@@ -101,7 +103,7 @@ def checkpoints(args):
 
 def require_setup(args):
     if not fs2_config(args, "preprocess").exists():
-        sys.exit(f"{args.fs2_dir} is not set up yet -- run `python pipeline.py setup` first")
+        sys.exit(f"{args.fs2_dir} is not set up yet -- run `python src/pipeline.py setup` first")
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +128,7 @@ def stage_setup(args):
     fs2 = args.fs2_dir
     if not (fs2 / "train.py").exists():
         sys.exit(f"{fs2} not found: FastSpeech2 is bundled in this repo, so check that the "
-                 "FastSpeech2/ folder was cloned along with it (or pass --fs2-dir).")
+                 "lib/FastSpeech2/ folder was cloned along with it (or pass --fs2-dir).")
     print(f"using the bundled {fs2}")
 
     tools("patch", "--repo", fs2)
@@ -622,7 +624,7 @@ def stage_overfit_test(args):
     if step is None or step not in ckpts:
         sys.exit(f"no checkpoint {'for step %s ' % step if step else ''}found (have: {ckpts})")
     out = run_dir(args) / "overfit_test" / f"step{step}"
-    cmd = [sys.executable, REPO / "fs2_overfit_test.py", "--restore_step", step, "--out", out,
+    cmd = [sys.executable, SRC / "fs2_overfit_test.py", "--restore_step", step, "--out", out,
            "--metadata", args.data_dir / "metadata.csv",
            "-p", f"config/{DATASET}/preprocess.yaml", "-m", f"config/{DATASET}/model.yaml",
            "-t", f"config/{DATASET}/train.yaml"]
@@ -646,7 +648,7 @@ def stage_all(args):
 
 def main():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--fs2-dir", type=Path, default=REPO / "FastSpeech2",
+    common.add_argument("--fs2-dir", type=Path, default=FS2_DIR,
                         help="FastSpeech2 folder (bundled in the repo)")
     common.add_argument("--data-dir", type=Path, default=REPO / "data")
     common.add_argument("--run-name", default="pashto",

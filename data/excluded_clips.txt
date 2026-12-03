@@ -1,4 +1,4 @@
-# Clips left out of training (dataset_tools/ctc_to_textgrids.py skips them): the transcript does not
+# Clips left out of training (src/dataset_tools/ctc_to_textgrids.py skips them): the transcript does not
 # match the audio. Found by decoding each clip with the wav2vec2 phoneme model WITHOUT the transcript and
 # aligning the result to the transcript's lexicon phones (edit distance). Normal clips: decoded/transcript
 # length ~0.95 (0.75-1.6). These have >= 1.4x more speech than the transcript: an untranscribed Arabic

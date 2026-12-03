@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Overfitting test: regenerate the clips the model was trained on and compare them
-with the originals. Run through `python pipeline.py overfit-test`, which calls
-this from inside FastSpeech2/ (it imports FastSpeech2's own modules).
+with the originals. Run through `python src/pipeline.py overfit-test`, which calls
+this from inside lib/FastSpeech2/ (it imports FastSpeech2's own modules).
 
 For every utterance in train.txt / val.txt it writes, into --out:
     <clip>_1_original.wav         the recording (aligner corpus copy, 22.05 kHz)
@@ -25,6 +25,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -144,7 +145,9 @@ def main():
                 name, text = line.split("|", 1)
                 transcripts[Path(name).stem] = text
     if args.clips:
-        rows = {k: v for k, v in rows.items() if k in args.clips or Path(k).stem in args.clips}
+        # utterances are <clip>_NN (clips cut at pauses): a clip name selects all its pieces
+        rows = {k: v for k, v in rows.items()
+                if k in args.clips or Path(k).stem in args.clips or re.sub(r"_\d\d$", "", k) in args.clips}
     if not rows:
         sys.exit(f"no utterances found in {pre_dir}/train.txt or val.txt")
 

@@ -1,341 +1,256 @@
 # Pashto FastSpeech2
 
-Pashto text-to-speech with [ming024/FastSpeech2](https://github.com/ming024/FastSpeech2):
-a ~5.7-hour single-speaker Pashto dataset (759 clips of ~30 s), a pronunciation
-lexicon, a Montreal Forced Aligner (MFA) model, and one script (`pipeline.py`)
-that runs every step from alignment to synthesized audio, on Colab or locally.
+Pashto text-to-speech built on [ming024/FastSpeech2](https://github.com/ming024/FastSpeech2) with
+the universal HiFi-GAN vocoder. It is trained on a single-speaker Pashto dataset: 759 clips of about
+30 s each, cut from 18 long recordings, about 5.7 h in total.
 
-## What's in the repo
+The repo contains everything from the raw recordings to synthesized speech: the dataset, a
+pronunciation lexicon, the alignments, a bundled and patched FastSpeech2, a training pipeline
+(Kaggle, Colab or local), and an evaluation notebook with listening samples.
+
+**Current model: `v4`.** It was trained on Kaggle, starting from the pretrained English LJSpeech
+FastSpeech2, and is stored in the private Hugging Face repo `Speech-itu/pashto-fastspeech2`. Its
+best checkpoint is at step 13,000. See [Evaluation](#evaluation) for how good it is.
+
+## Contents
+
+- [Repository layout](#repository-layout)
+- [How the pipeline works](#how-the-pipeline-works)
+- [Setup](#setup)
+- [Generate speech](#generate-speech)
+- [Evaluation](#evaluation)
+- [Training](#training)
+- [Further documentation](#further-documentation)
+
+## Repository layout
 
 ```
-pipeline.py              all steps: setup -> corpus -> align -> preprocess -> train -> synthesize / overfit-test
-FastSpeech2/             ming024/FastSpeech2 (commit d4e79eb), bundled and already patched for Pashto:
-                         train.py, synthesize.py, preprocess.py, model/, hifigan/ ... (see FastSpeech2/PASHTO_README.md)
-fs2_pashto_tools.py      the patches applied to FastSpeech2/ (setup re-applies them; no-op when already in)
-fs2_overfit_test.py      regenerates the training clips and compares them with the originals
-colab_train.ipynb        Colab notebook: install -> data -> train -> synthesize -> overfit test
-colab_generate.ipynb     Colab notebook: load a trained checkpoint from Google Drive and generate speech (no training)
-colab_inference.ipynb    Colab notebook: phones -> audio, text -> phones, text -> audio (no aligner, no preprocessing)
-kaggle_train.ipynb       Kaggle notebook: train on all clips over several 12 h sessions (runs kaggle_train.py)
-kaggle_train.py          pull from the HF Hub -> preprocess once -> train in <= 6 h sessions, pushing checkpoints (--smoke: test + time estimate)
-colab_align.ipynb        Colab notebook (CPU): train the aligner on a sample, align all clips -> pashto_aligned.zip for Kaggle
-tts.py                   load a checkpoint and speak from Python: speak_phones / text_to_phones / speak_text
-requirements.txt         Python packages for training / synthesis
-config/Pashto/           FastSpeech2 configs (preprocess / model / train)
-patches/pashto_cleaners.py   Pashto text cleaner appended to FastSpeech2's text/cleaners.py
-patches/fastspeech2_pashto.diff  every change made to upstream FastSpeech2, as a diff
-data/
-  clips/                 759 mp3 clips (1_crop-001.mp3 ... 9_crop-035.mp3)
-  metadata.csv           clip|Pashto transcript
-  segments.csv           where each clip comes from in the long recording
-  lexicon/               pashto-lexicon.txt (word<TAB>phones), phone list, unknown words,
-                         pron_overrides.txt (hand-written pronunciations)
-  mfa/pashto_acoustic.zip  MFA acoustic model (trained on the 4 demo clips only)
-  demo_sentences.txt     the sentences `synthesize` reads by default
-  model/demo4/           stats.json + speakers.json of the demo4 run: what tts.py needs besides the
-                         checkpoint (`train` now also saves them to runs/<run-name>/)
-  sources/               the original Word transcripts (the long recordings aren't in git)
-dataset_tools/           how data/ was built (needs the NeMo Pashto G2P model; see below)
+README.md
+requirements.txt          Python packages for training and synthesis
+src/                      the project's code
+  pipeline.py             one CLI for every step: setup -> corpus -> align -> preprocess -> train -> synthesize / overfit-test
+  tts.py                  Python API for synthesis: load / text_to_phones / speak_text / speak_long / speak_phones
+  kaggle_train.py         multi-session training on Kaggle, with checkpoints on the HF Hub
+  fs2_pashto_tools.py     applies the Pashto patches to FastSpeech2 (run by setup)
+  fs2_overfit_test.py     regenerates training clips and compares them with the originals
+  dataset_tools/          how data/ was built: G2P, wav2vec2 alignment, lexicon, TextGrids, pause table
+lib/                      third-party code
+  FastSpeech2/            ming024/FastSpeech2 (commit d4e79eb), bundled and already patched for Pashto
+  patches/                pashto_cleaners.py + fastspeech2_pashto.diff (all changes vs upstream)
+config/Pashto/            FastSpeech2 configs: preprocess.yaml, model.yaml, train.yaml
+data/                     clips, transcripts, lexicon, alignments (pashto_aligned.zip), pause table
+notebooks/
+  kaggle_train.ipynb      training on Kaggle (runs src/kaggle_train.py)
+evaluation/
+  modelanalysis.ipynb     Colab: load v4 from the HF Hub, try sentences, export evaluation samples
+  eval_samples/           the exported samples + manifest.csv
+docs/                     detailed documentation (dataset, training, run history, FastSpeech2 changes)
+archive/                  older notebooks and outputs, kept for reference (see archive/README.md)
 ```
 
-Nothing else is cloned: FastSpeech2's code, including `FastSpeech2/synthesize.py` and
-`FastSpeech2/train.py`, is part of this repo. Created when you run the pipeline
-(git-ignored): inside `FastSpeech2/`, the aligner corpus (`raw_data/`), features
-(`preprocessed_data/Pashto/`), checkpoints and logs (`output/`), the unzipped vocoder
-and the copied configs/lexicon; and `bin/` (micromamba). Results go to `runs/<run-name>/`.
+Created when you run things (git-ignored):
+- inside `lib/FastSpeech2/`: `raw_data/`, `preprocessed_data/`, `output/` (checkpoints and logs),
+  the unzipped vocoder, and the copied configs and lexicon;
+- `runs/<run-name>/` (metrics, configs, audio), `outputs/` (build outputs) and `bin/` (micromamba).
 
-## Quick start on Colab (the 4-clip demo)
+## How the pipeline works
 
-1. Push this folder to your git host, or zip it.
-2. Open `colab_train.ipynb` in Colab and pick a GPU runtime.
-3. Edit `REPO_URL` in the first cell, or upload the zip to `/content`.
-   For a private repo, first add a Colab secret `GITHUB_TOKEN`: a fine-grained GitHub token
-   with *Contents: Read-only* on this repo. Turn on its *Notebook access*.
-4. Run all cells.
+```
+18 recordings + Word transcripts
+   │  src/dataset_tools/build_dataset.py       G2P (NeMo) + wav2vec2 forced alignment, cut into ~30 s clips
+   ▼
+data/clips/*.mp3 + metadata.csv + lexicon/
+   │  src/dataset_tools/ctc_to_textgrids.py    phone durations from the wav2vec2 alignment, pauses as "sp",
+   │                                           clips in excluded_clips.txt skipped
+   ▼
+data/pashto_aligned.zip  (TextGrids)           src/dataset_tools/make_pause_table.py -> data/pauses.tsv
+   │  src/pipeline.py corpus + preprocess      cut clips at pauses into utterances of <= 12 s; mel, pitch,
+   │                                           energy, durations; seeded train/val split by whole clip
+   ▼
+features  (train.txt, val.txt, mel/, pitch/, energy/, duration/)
+   │  src/pipeline.py train                    starts from LJSpeech FastSpeech2; keeps best.pth.tar
+   │  (on Kaggle: src/kaggle_train.py)         (lowest validation loss); stops early
+   ▼
+checkpoint + runs/<run>/stats.json            (Kaggle: HF Hub Speech-itu/pashto-fastspeech2/<run>/)
+   │  src/tts.py                               text -> lexicon phones (+ predicted pauses) -> FastSpeech2
+   │                                           -> mel -> HiFi-GAN -> 22.05 kHz audio
+   ▼
+speech  ──►  evaluation/modelanalysis.ipynb    listening samples + manifest
+```
 
-The notebook only calls `pipeline.py`. The same steps as commands:
+The main points:
+- **Phones come from the lexicon.** At synthesis, each word is looked up in
+  `data/lexicon/pashto-lexicon.txt` (plus `pron_overrides.txt`). A word that isn't there is skipped
+  with a warning. The model knows 37 Pashto phones plus `sp` (pause).
+- **The training labels must match the synthesis phones.** The TextGrids are built from the same
+  lexicon. If you change the lexicon, rebuild `data/pashto_aligned.zip` and train a new run (see
+  [docs/dataset.md](docs/dataset.md)).
+- **Pauses.** The model only pauses where the phone sequence contains `sp`. The transcripts have
+  almost no punctuation, so `tts.speak_text` adds `sp` where this speaker usually pauses: after
+  clause-final verbs (شی, وی, کوی) and before conjunctions (نو, اؤ, لېکن).
+
+**Data:** 691 clips (4.57 h) for training and 17 whole clips (8 min) for validation. 51 clips are
+excluded because their transcript doesn't match the audio. Details: [docs/dataset.md](docs/dataset.md).
+
+## Setup
+
+### Colab (inference and evaluation)
+
+1. Add Colab secrets (key icon in the left bar), each with *Notebook access* on:
+   - **`HF_TOKEN`:** a Hugging Face token with read access to `Speech-itu/pashto-fastspeech2`.
+   - **`GITHUB_TOKEN`:** only if this GitHub repo is private. Use a fine-grained token with
+     *Contents: Read-only*.
+2. Open `evaluation/modelanalysis.ipynb`. A CPU runtime is enough for synthesis.
+3. Its first cell clones the repo, installs `requirements.txt`, runs `python src/pipeline.py setup`
+   and downloads the v4 checkpoint.
+
+### Local
+
+Python 3.10–3.12. All commands run from the repo root.
 
 ```bash
-pip install -r requirements.txt
-python pipeline.py setup                       # bundled FastSpeech2: vocoder, configs, lexicon
-python pipeline.py install-mfa                 # Montreal Forced Aligner (Linux/Colab)
-python pipeline.py corpus --clips "1_crop-00[1-4]"
-python pipeline.py align
-python pipeline.py preprocess
-python pipeline.py train --run-name demo4 --steps 3000 --warmup 1000 --batch-size 4 \
-    --log-step 10 --val-step 100 --synth-step 500 --save-step 1000
-python pipeline.py synthesize --run-name demo4
+git clone https://github.com/msds25033/pashto-fastspeech2.git
+cd pashto-fastspeech2
+pip install -r requirements.txt          # plus a CPU or CUDA build of torch for your machine
+python src/pipeline.py setup             # vocoder, configs and lexicon into lib/FastSpeech2/; safe to re-run
 ```
 
-The two demo outputs are written to `runs/demo4/audio/`:
-- `seen_1_crop-001_step3000.wav`: a sentence from a training clip.
-- `unseen_10_crop-001_step3000.wav`: a sentence the model never heard.
-
-Each has a matching spectrogram image and text file.
-
-**What to expect from 4 clips (2 minutes of speech).** The model mostly memorizes
-them. The seen sentence should be recognisable; the unseen one will likely be
-garbled. Good quality needs the full dataset.
-
-## Pipeline stages
-
-| Stage | What it does |
-|---|---|
-| `setup` | Prepares the bundled `FastSpeech2/`: re-applies `fs2_pashto_tools.py patch`, `modernize` and `symbols` (no-ops, since they are already applied). Unzips the HiFi-GAN universal vocoder. Merges `pron_overrides.txt` into the lexicon. Copies `config/Pashto/`. Safe to re-run. |
-| `install-mfa` | Linux/Colab: micromamba plus the conda-forge `montreal-forced-aligner` environment. |
-| `corpus --clips ...` | Writes 22.05 kHz wav and normalised `.lab` text for the selected clips. Clips are names or patterns; leave `--clips` out to use all 759. |
-| `align` | `mfa align` with `data/mfa/pashto_acoustic.zip`, or `--train-acoustic` to train a new aligner model on the corpus. Then labels silences `sp` and checks every phone. |
-| `preprocess` | Runs FastSpeech2's `preprocess.py`. Below 20 clips it holds out 1 clip for validation and also trains on it (`--val-size`, `--[no-]train-on-all`). |
-| `train` | Runs FastSpeech2's `train.py`. Flags override `train.yaml`: `--steps --batch-size --warmup --log-step --val-step --synth-step --save-step --restore-step`; `--resume` continues from the latest checkpoint with the run's saved settings and only on the same clips; `--overfit` switches dropout off. Exports metrics when it ends. |
-| `metrics` | Re-exports metrics at any time, e.g. while a long run is in progress. |
-| `synthesize` | Turns `data/demo_sentences.txt`, `--sentences FILE` (`name|text` lines) or `--text "..."` into wav, through `FastSpeech2/synthesize.py`. Uses the latest checkpoint, or `--step N`. |
-| `overfit-test` | Regenerates every training clip with a checkpoint and compares it with the original: audio side by side, spectrograms, metrics. `--step N`, `--clips ...`. See below. |
-
-`all` runs setup → corpus → align → preprocess → train → synthesize in one go.
-
-## What training records
-
-Everything is written to `runs/<run-name>/`:
-
-| File | Contents |
-|---|---|
-| `metrics/losses.csv` | Every logged step, training and validation. Columns: total loss, mel loss, mel post-net loss, pitch loss, energy loss, duration loss, learning rate. |
-| `metrics/loss_curves.png` | Training vs validation curve for each of the 6 losses. |
-| `metrics/learning_rate.png` | The learning-rate schedule. |
-| `metrics/summary.json` | Last values, best validation step, list of checkpoints. |
-| `metrics/train_log.txt`, `metrics/val_log.txt` | FastSpeech2's text logs. |
-| `metrics/samples/` | At each synth step and validation step: a spectrogram/pitch/energy plot, the audio rebuilt from the real spectrogram (`*_reconstructed.wav`), and the model's prediction (`*_synthesized.wav`). |
-| `config/` | The exact configs used. |
-| `audio/` | Output of `synthesize`. |
-
-There is no "accuracy": TTS models are judged by these losses, which measure how
-close the predicted spectrogram, pitch, energy and phone durations are to the
-real ones, and by listening to the samples.
-
-Live view: `tensorboard --logdir FastSpeech2/output/log/Pashto`. Checkpoints
-(about 350 MB each) are in `FastSpeech2/output/ckpt/Pashto/`.
-
-## Overfitting test: regenerate the training clips
+To use v4, download its files from the Hub into the places `tts.load` looks:
 
 ```bash
-python pipeline.py overfit-test --run-name demo4 --step 3000
+hf auth login                            # a token with read access to Speech-itu
+hf download Speech-itu/pashto-fastspeech2 v4/ckpt/best.pth.tar v4/runs/v4/stats.json \
+    v4/runs/v4/speakers.json v4/runs/v4/config/model.yaml --local-dir hf_v4
+mkdir -p lib/FastSpeech2/output/ckpt/Pashto runs/v4/config
+cp hf_v4/v4/ckpt/best.pth.tar lib/FastSpeech2/output/ckpt/Pashto/
+cp hf_v4/v4/runs/v4/stats.json hf_v4/v4/runs/v4/speakers.json runs/v4/
+cp hf_v4/v4/runs/v4/config/model.yaml runs/v4/config/
 ```
 
-Needs the checkpoint plus the preprocessed data of the clips it was trained on. On Colab
-with the checkpoints on Google Drive, use **`colab_generate.ipynb`**: it links the Drive folder,
-recomputes the clips' data (deterministic) and runs this stage. No training is involved. Output goes to `runs/<run-name>/overfit_test/step<N>/`, with six
-versions of every clip:
+After changing `data/lexicon/pron_overrides.txt`, rerun `python src/pipeline.py setup` so synthesis
+uses the new pronunciations.
 
-| File | What it is | What it tells you |
+## Generate speech
+
+```python
+import sys; sys.path.insert(0, "src")            # from the repo root
+import tts
+
+tts.load(step="best", run_name="v4")            # or step=13000; None = latest checkpoint
+
+print(tts.text_to_phones("نن ورځ ډېره ښهٔ ده۔"))  # check the phones; warns about unknown words
+wav = tts.speak_text("نن ورځ ډېره ښهٔ ده۔", pitch=1.5)   # int16 numpy array at tts.SR (22050 Hz)
+wav = tts.speak_long(paragraph, pitch=1.5)      # any length: one sentence at a time
+wav = tts.speak_phones("{n a n sp w r a d͡z}")  # straight from phones
+
+import soundfile as sf; sf.write("out.wav", wav, tts.SR)
+```
+
+| Option | Default | Effect |
 |---|---|---|
-| `<clip>_1_original.wav` | the recording | the target |
-| `<clip>_2_vocoder.wav` | real spectrogram → HiFi-GAN | the best this vocoder can do on this voice |
-| `<clip>_3_teacher_forced.wav` | model given the real durations, pitch and energy | how well the spectrogram decoder memorised the clip |
-| `<clip>_4_real_durations.wav` | model given only the real durations (pitch/energy predicted) | 4 vs 3 = the pitch/energy predictors |
-| `<clip>_5_from_phones.wav` | model alone, from the training phone sequence (with pauses) | the real overfitting test; 5 vs 4 = the duration predictor |
-| `<clip>_6_from_text.wav` | model alone, from the Pashto transcript via the lexicon, with pauses at punctuation | 6 vs 5 = the text front end |
+| `pitch` | 1.0 | Scales the pitch contour around the speaker's mean. **1.5 is recommended:** v4 predicts about half of the speaker's pitch range. Above about 1.7 it becomes unstable. |
+| `speed` | 1.0 | Above 1 is faster, below 1 slower. Try 0.9 if it sounds rushed. |
+| `energy` | 1.0 | Scales loudness variation. |
+| `pauses` | True | Adds pauses where the speaker usually pauses (`add_pauses`, from `data/pauses.tsv`). With False, pauses go only at punctuation. |
+| `gap` (`speak_long`) | 0.4 | Seconds of silence between sentences. |
 
-Each clip also gets `<clip>_mels.png`, its spectrograms one under the other.
+Use `speak_long` for anything longer than a sentence or two. The model was trained on utterances of
+12 s or less, and a single pass can produce at most about 35 s.
 
-`metrics.csv` / `metrics.json` give, per version:
-- **`mel_l1_dtw`:** the mean absolute log-mel difference from the real spectrogram, after
-  dynamic time warping lines the frames up. It's on the same scale as the training mel
-  loss; lower is closer.
-- **`length_ratio`:** generated length ÷ real length.
+From the command line, `python src/pipeline.py synthesize --run-name v4 --text "..."` writes wav
+files to `runs/v4/audio/`.
 
-A well-overfitted model has versions 3–5 close to version 2, both by ear and by
-`mel_l1_dtw`, and `length_ratio` near 1.
+## Evaluation
 
-**Making it overfit.** Continue the same run with dropout off, until the predictors
-memorise the clips too:
+### `evaluation/modelanalysis.ipynb`
 
-```bash
-python pipeline.py train --run-name demo4 --resume --overfit --steps 10000 \
-    --save-step 1000 --val-step 250 --synth-step 1000
-python pipeline.py overfit-test --run-name demo4          # latest checkpoint; compare with step 3000
-```
+Run it on Colab with the `HF_TOKEN` secret.
 
-- **`--resume`** continues from the newest checkpoint, using the run's saved settings
-  (warm-up, batch size), so the learning-rate schedule carries on. It refuses to start if
-  `train.txt` holds different clips from the ones recorded in `runs/<run>/train_clips.txt`.
-- **`--overfit`** sets the encoder, decoder and duration/pitch/energy-predictor dropout to 0.
-  The default config uses 0.2 / 0.2 / 0.5, which works against memorisation; dropout has no
-  weights, so the checkpoint loads either way.
+| Cell | What it does |
+|---|---|
+| Setup | Clones the repo, runs `src/pipeline.py setup`, downloads v4 (`best.pth.tar`, stats, `model.yaml`) and calls `tts.load(step="best", run_name="v4")`. |
+| Lexicon fixes | `set_word(word, phones)` adds or fixes a lexicon entry for this session (the `EXTRA` dict). For a permanent fix, add the word to `data/lexicon/pron_overrides.txt`. |
+| Try sentences | Type a sentence (`TEXT`) or a list (`SENTS`) and listen; prints the phones. |
+| Export | Downloads `v4/features.tar` for the real train/val lists and mels, synthesizes every group below, and downloads `eval_samples.zip`. To evaluate another checkpoint, set `TAG`. |
 
-## Training on the full dataset
+### `evaluation/eval_samples/`
 
-- **Aligner:** `data/mfa/pashto_acoustic.zip` was trained on the 4 demo clips only. For
-  all 759 clips, train a new one: `python pipeline.py align --train-acoustic`.
-  It's saved to `runs/<run-name>/pashto_acoustic.zip`.
-- **Training settings:** use the full config values, e.g.
-  `python pipeline.py train --run-name full --steps 100000 --batch-size 16`.
-  If the GPU runs out of memory with 30 s clips, lower `--batch-size` to 8.
-- **Colab sessions end.** Put `FastSpeech2/output` and `runs` on Google Drive
-  (notebook step 3). In each new session, rerun setup/corpus/align/preprocess
-  (or keep `FastSpeech2/preprocessed_data` on Drive too), then continue with
-  `--restore-step <last saved step>`.
-- **Rough timing on a T4:** about 1–1.5 s per step at batch size 16, so 15–35 hours for
-  50k–100k steps. A usable voice often appears around 20k–30k steps.
-  On a CPU it is about 22 s per step even with only 4 clips, so train on a GPU.
+| Folder | What's in it | What it tests |
+|---|---|---|
+| `seen/` | 20 random training utterances: `<n>_<id>_synth_best.wav` (model from text) and `<n>_<id>_real_mel_vocoded.wav` (real spectrogram through HiFi-GAN) | Memorisation: how close the model gets on text it trained on |
+| `unseen_val/` | 20 validation utterances, same two versions | Generalisation to held-out recordings |
+| `unseen_new/` | 17 new sentences (`new01`–`new17`), synth only | Generalisation to new text (no recording exists) |
+| `unseen_new_long/` | 5 new paragraphs of 62–70 words (`long_weather`, `long_education`, `long_story`, `long_health`, `long_travel`), about 20–23 s each, synth only (`tts.speak_long`, `pitch=1.5`, with pauses) | Long-form speech on new text: pauses, pacing and stability over many sentences |
 
-### On Kaggle (`colab_align.ipynb`, then `kaggle_train.ipynb`)
+Notes on the samples:
+- The selection keeps utterances of 5–30 words with every word in the lexicon. `manifest.csv` has
+  one row per file: `group, n, id, condition, text, file`.
+- `real_mel_vocoded` is the best this vocoder can do on this voice. Judge the synthesized version
+  against it, not against the original mp3.
+- The `seen`, `unseen_val` and `unseen_new` samples were exported before pauses were added to
+  `speak_text`. Rerun the export cell to get them with pauses.
+- The `NEW_LONG` paragraphs use only words in the lexicon. A word that isn't in it would be skipped.
 
-Kaggle GPU sessions end after 12 h, so `kaggle_train.py` trains over several sessions.
+### v4 results
 
-1. **Alignments:** use the wav2vec2 ones (`dataset_tools/ctc_to_textgrids.py`, see
-   "Rebuilding the dataset"), which runs locally in ~2 minutes:
-   ```bash
-   python dataset_tools/ctc_to_textgrids.py --ctc-dir ../pashto_dataset/textgrids \
-       --out outputs/ctc_textgrids --zip outputs/pashto_aligned_ctc.zip
-   ```
-   Copy it to `data/pashto_aligned.zip` and commit it (4 MB). A new Kaggle run preprocesses from
-   this file; the first session also uploads a copy to the private HF repo. Rebuild the zip after
-   changing `data/lexicon/pron_overrides.txt` or `data/excluded_clips.txt`, then start a new
-   `RUN_NAME`: a run keeps the features it preprocessed first.
-   MFA trained from scratch on this data (`colab_align.ipynb`) gave unusable alignments: speech
-   labelled as silence, and on the ~30 s clips words placed in the pauses.
-2. **Hugging Face Hub:** training state lives in a private model repo (default
-   `speech-itu/pashto-fastspeech2`). It holds `pashto_aligned.zip` (you upload it once),
-   `features.tar` (pushed by the first session), `ckpt/<step>.pth.tar` (every 10000th plus the newest),
-   `log/` and `runs/full/`. The token is a Kaggle secret, `HF_TOKEN`, with write access to the org.
-3. **Smoke test:** in `kaggle_train.ipynb`, keep `SMOKE_TEST = True` and run it interactively. It
-   pulls/preprocesses, trains for `SMOKE_MINUTES`, pushes to `smoke/` in the repo every minute, checks a
-   checkpoint downloads back, deletes `smoke/`, and prints a checklist and a **time estimate**:
-   steps/hour, steps per session, and sessions/weeks for 20k/50k/100k steps.
-4. **Train:** `SMOKE_TEST = False`, then **Save & Run All (Commit)**, once per session. Each session
-   (at most `--hours`, default 6):
-   - pulls the newest checkpoint, logs, `runs/full/` and the features (or the alignments) from the Hub;
-   - first session only: preprocesses from the alignments and pushes `features.tar`;
-   - trains with `train --save-every-epoch --time-limit <hours left>` (a checkpoint on disk at
-     every epoch end), pushes the newest checkpoint every `--push-minutes` (30), and stops itself
-     about 25 min before `--hours`, then makes a final push. Old checkpoint versions are squashed
-     out of the repo history to keep its storage down.
+Each sample was decoded with a wav2vec2 phoneme recogniser (`facebook/wav2vec2-xlsr-53-espeak-cv-ft`,
+without the text) and compared with the sentence's lexicon phones. Pitch and timing were also
+measured. Medians per utterance:
 
-Each run lives in its own folder on the Hub (`--run-name`, default `v2`): `v2/features.tar`,
-`v2/ckpt/` (including `best.pth.tar`, the model with the lowest validation loss, and `best.json`
-with its step), `v2/log/`, `v2/runs/v2/`. A new run name starts a fresh run next to the old ones.
-Load the best model locally with `tts.load(step="best", run_name="v2")`.
+| | Phone error | Pitch range (sd, semitones) | Phones/s | Voiced share |
+|---|---|---|---|---|
+| Real (`real_mel_vocoded`), seen | 0.51 | 5.6 | 14.2 | 0.62 |
+| Real, validation | 0.51 | 5.1 | 14.3 | 0.66 |
+| Synth, seen | 0.51 | 3.0 | 16.1 | 0.79 |
+| Synth, validation | 0.48 | 2.8 | 15.8 | 0.80 |
+| Synth, new sentences | 0.50 | 3.0 | 14.2 | 0.83 |
+| Synth, new, `pitch=1.5` | 0.54 | 4.4 | 14.2 | 0.69 |
 
-**Why run v2:** the first run (`full`, 30 s clips) memorised its 718 training clips. Validation
-loss was flat from step ~2k while training loss kept falling, and the pitch predictor did no
-better than a constant on validation clips. Two fixes:
-- `preprocess` now cuts clips at pauses into utterances of at most 12 s (`--split-seconds`;
-  ~2,000 instead of 718).
-- Pitch is tracked in 60–400 Hz (pyworld's default 71–800 Hz gave octave errors), and pitch and
-  energy beyond ±4 sd are clipped.
+- **Pronunciation:** as intelligible as the real recordings, on seen, validation and new text. A
+  phone error of about 0.5 is the recogniser's own noise level for Pashto: real speech scores the
+  same.
+- **No memorisation:** synth-to-real spectral distance is the same for seen and validation
+  utterances.
+- **Intonation is flat:** about half the speaker's pitch range. The validation pitch loss stayed at
+  the level of always predicting the mean pitch. `pitch=1.5` restores most of the range.
+- **Over-voiced:** some unvoiced consonants come out voiced, which sounds buzzy. Fine-tuning
+  HiFi-GAN on this speaker is the most likely fix.
+- **Duration:** without pauses, synth was about 0.62–0.66× the real length. With the pause model it
+  is 0.90–1.03×.
 
-**Why run v3:** v2 (from scratch) had its best validation loss at step 7,000 of 40,000. Generating
-the validation utterances from phones alone, step 7k and step 40k are equally close to the real
-recordings, and step 40k speaks new text ~10% too fast (overfitted durations). With 3.3 h of
-speech, a model trained from scratch stops generalising after a few thousand steps. v3:
-- **Starts from ming024's pretrained English FastSpeech2** (LJSpeech, 900k steps; `--init ljspeech`,
-  the default). The audio settings match (22.05 kHz, 80 mel bands, hop 256, 8 kHz max), and 96%
-  of the weights carry over. That is why the decoder now has 6 layers (`model.yaml`) instead of 4.
-  Each Pashto phone embedding starts from its closest English phone; the pitch/energy bin edges
-  stay this dataset's own. The checkpoint is loaded with `torch.load(weights_only=True)`, so no
-  code in it can run. `pipeline.py train --init-ckpt <file>` does the same anywhere.
-- **Stops early:** `step.early_stop_patience` (10,000) in `train.yaml`. Training stops when
-  validation loss hasn't improved for that many steps; later Kaggle sessions of a finished run
-  print TRAINING FINISHED without training.
+## Training
 
-**Why run v4:** v3 reached its best validation loss (3.71) at step 8,000 and then stalled, while
-training loss kept falling. A data review found label errors that the model can only memorise. The
-review decoded every clip with the wav2vec2 phoneme model without the transcript, then compared the
-result with the transcript's lexicon phones.
-- **Lexicon** (`data/lexicon/pron_overrides.txt`, about 8% of all word tokens):
-  - Word-final ـهٔ is one vowel, ə, but the G2P gave `i`, `e`, `a i` or `h i`. For example پهٔ (1,592
-    tokens) was `p h i`, کهٔ was `k h i` and څهٔ was `t͡s ə e i`.
-  - Other frequent words lost a consonant or got a wrong one: شی was `i`; in هغه/هغې, غ was written ɡ;
-    and ح was dropped.
-  - Inline `#` comments are now allowed in the overrides file.
-- **Excluded clips** (`data/excluded_clips.txt`, 51 clips, ~22 min): the audio has at least 1.4×
-  more speech than the transcript. These are untranscribed Arabic openings, poetry whose lines are
-  chanted twice but written once, and skipped passages. `ctc_to_textgrids.py --exclude` skips them.
-  The rebuilt `data/pashto_aligned.zip` no longer has clips labelled at 3-6 phones/s.
-- **Validation split:** it is now seeded, and whole clips go to validation. Before, every run held
-  out different utterances, and pieces of the same clip were in both train and val. Validation losses
-  of v4 and later runs are comparable with each other, but not with v3 or earlier.
-- **Kaggle** preprocesses from the git repo's `data/pashto_aligned.zip`. The Hub copy is uploaded only
-  once, so it would be out of date.
+**On Kaggle** (how v4 was trained): open `notebooks/kaggle_train.ipynb`, add the `HF_TOKEN`
+secret (write access to `Speech-itu`) and set `RUN_NAME`. Run it once with `SMOKE_TEST = True`,
+then commit it once per session with `SMOKE_TEST = False`. `src/kaggle_train.py` pulls the state
+from the Hub, trains for up to `HOURS`, and pushes the checkpoints back. It stops by itself once
+validation loss stops improving.
 
-Older runs (demo4, full, v2) have 4 decoder layers. `tts.load` reads the layer count from the
-run's saved `model.yaml`, or else from the checkpoint.
-
-`--save-every-epoch`, `--keep-last` and `--time-limit` work on any machine, Colab included. `align`
-now passes `--single_speaker` to MFA. Without it, MFA splits the work by speaker, so with one
-speaker it used only one of the `--jobs` processes.
-
-## Changes to FastSpeech2 and the configs
-
-The bundled `FastSpeech2/` already contains these changes. The full diff against upstream
-is `patches/fastspeech2_pashto.diff`. `fs2_pashto_tools.py patch` applies them to a fresh
-upstream checkout; it is idempotent and aborts if the code doesn't match what it expects:
-
-- **`text/cleaners.py`:** adds `pashto_cleaners`, the same word normalisation the
-  lexicon and aligner used.
-- **`text/symbols.py`:** replaced by the 37 Pashto phones plus `sp`/`spn`/`sil`
-  (the `symbols` command).
-- **librosa calls:** `modernize` rewrites them to keyword arguments for
-  librosa ≥ 0.10 / 1.0, including `pad_center`, the call that crashed `preprocess.py`.
-- **`train.py`:** runs on a handful of clips (the original requires
-  `batch_size × 4 < clips`) and logs the learning rate.
-- **`synthesize.py`:** adds a Pashto (`language: "ps"`) text front end and `--name`. The front
-  end inserts a pause (`sp`, the aligner's silence label) at punctuation; without it, text
-  input has no pauses at all, while this speaker pauses a lot.
-- **`utils/tools.py`:** energy targets are cast to float32 like pitch. Without this,
-  normalised energy is float64 under NumPy 2, and training on a GPU fails with
-  `Found dtype Double but expected Float`.
-- **`utils/model.py`, `audio/stft.py`:** checkpoints load on CPU and with
-  PyTorch ≥ 2.6 (`weights_only=False` for FastSpeech2's own checkpoints), and the
-  STFT no longer requires CUDA.
-
-Config: pitch and energy are now `phoneme_level` with normalisation and
-`linear` quantisation, as in FastSpeech2's default LJSpeech config. With the
-earlier `frame_level` + `log` settings, silent frames keep pitch 0, and the
-model's log-spaced pitch bins start at log(0), which is NaN.
-
-## Running locally (no GPU)
-
-Every stage runs on CPU; only training is slow.
+**Locally or on Colab**, the same steps as commands:
 
 ```bash
-pip install -r requirements.txt            # plus a CPU build of torch
-conda create -n aligner -c conda-forge montreal-forced-aligner
-python pipeline.py setup
-python pipeline.py corpus --clips "1_crop-00[1-4]"
-python pipeline.py align --mfa "conda run -n aligner mfa"
-python pipeline.py preprocess
-python pipeline.py train --run-name cpu_test --steps 30 --log-step 5 --val-step 10 --synth-step 20 --save-step 30
-python pipeline.py synthesize --run-name cpu_test
+python src/pipeline.py setup
+python -c "import zipfile; zipfile.ZipFile('data/pashto_aligned.zip').extractall('lib/FastSpeech2')"
+python src/pipeline.py corpus                    # or --clips 1_crop-001 1_crop-002 ... for a test
+python src/pipeline.py preprocess
+python src/pipeline.py train --run-name myrun --steps 100000 --batch-size 16
+python src/pipeline.py synthesize --run-name myrun
 ```
 
-## Rebuilding the dataset (`dataset_tools/`)
+Results go to `runs/<run-name>/`: loss CSVs and curves, configs, `stats.json`, samples and audio.
+Checkpoints go to `lib/FastSpeech2/output/ckpt/Pashto/`. Training on a CPU takes about 20 s per
+step, so use a GPU for real runs.
 
-This is how `data/` was made from the 18 long recordings and their Word transcripts. It
-needs the NeMo Pashto G2P model
-([TBOGamer22/nemo-pashto-g2p-conformer](https://huggingface.co/TBOGamer22/nemo-pashto-g2p-conformer)),
-so run it on Colab from that model's folder:
+Full details are in [docs/training.md](docs/training.md): the Kaggle session flow, every
+`src/pipeline.py` stage and option, what training records, the overfitting test, and the original
+4-clip MFA demo.
 
-```bash
-python dataset_tools/build_dataset.py --sources <folder with n.docx + n_crop.mp3> --out-dir pashto_dataset
-```
+## Further documentation
 
-It runs, per recording:
-1. `docx_to_alignment.py`: G2P plus wav2vec2 forced alignment, giving a phoneme TextGrid.
-2. `make_chunks_metadata.py`: cuts the recording into ~30 s clips at real pauses and writes `metadata.csv`.
-
-Then, once for everything, `make_lexicon.py` builds the word→phone lexicon,
-mapping rare G2P phones into the 37-phone set.
-`align_chunks.py` (per-clip wav2vec2 TextGrids) is kept for reference.
-
-`ctc_to_textgrids.py` turns the per-clip wav2vec2 TextGrids (one 20 ms spike per phoneme,
-labelled with the aligner's tokens) into FastSpeech2 TextGrids. It runs locally, no G2P needed:
-- Each clip's transcript goes through the lexicon to get its phones. These are matched
-  character by character to the timed tokens; unmatched phones are interpolated.
-- Each phone lasts until the next one starts. Quiet stretches become `sp`, and so do unvoiced
-  breaths/noise that a phone would otherwise absorb.
-- Where a phone is still too long (voiced speech missing from the transcript, or sung/recited
-  passages), the clip keeps only its longest clean stretch. The rest is labelled `sp`, which
-  `preprocess.py` trims off.
-
-On the 759 clips: 756 kept, 228 of them trimmed, 3 dropped, 86% of the speech kept.
+| Document | Contents |
+|---|---|
+| [docs/dataset.md](docs/dataset.md) | `data/` contents, train/validation sizes, changing the lexicon or exclusions, rebuilding the dataset with `src/dataset_tools/` |
+| [docs/training.md](docs/training.md) | Kaggle and local training, `src/pipeline.py` stage reference, training outputs, overfitting test |
+| [docs/history.md](docs/history.md) | Runs demo4 → v4: what changed each time and why |
+| [docs/fastspeech2-changes.md](docs/fastspeech2-changes.md) | Every change made to the bundled FastSpeech2 and the configs |
+| [archive/README.md](archive/README.md) | The older notebooks and outputs, and what replaced them |

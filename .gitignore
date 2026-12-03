@@ -1,22 +1,24 @@
-# Generated inside the bundled FastSpeech2/ by pipeline.py (not source):
+# Generated inside the bundled lib/FastSpeech2/ by src/pipeline.py (not source):
 # aligner corpus (corpus stage)
-FastSpeech2/raw_data/
+lib/FastSpeech2/raw_data/
 # TextGrids + features (align / preprocess stages)
-FastSpeech2/preprocessed_data/Pashto/
+lib/FastSpeech2/preprocessed_data/Pashto/
 # checkpoints, TensorBoard logs, results (train stage)
-FastSpeech2/output/
+lib/FastSpeech2/output/
 # vocoder, unzipped from the .zip by setup
-FastSpeech2/hifigan/*.pth.tar
+lib/FastSpeech2/hifigan/*.pth.tar
 # copied from config/Pashto by setup -- edit the one at the repo root
-FastSpeech2/config/Pashto/
+lib/FastSpeech2/config/Pashto/
 # data/lexicon + pron_overrides, written by setup
-FastSpeech2/lexicon/pashto-lexicon.txt
+lib/FastSpeech2/lexicon/pashto-lexicon.txt
+
+# Run results, build outputs, tools (micromamba)
+/runs/
+/outputs/
+/bin/
+/_hf_stage/
 
 # Other generated files
-bin/
-runs/*/audio/*.png
 __pycache__/
 *.pyc
 _g2p_tmp*/
-
-outputs/ctc_textgrids/

@@ -67,6 +67,28 @@ index 5df30bc..ba58c6c 100644
  
      message = "Validation Step {}, Total Loss: {:.4f}, Mel Loss: {:.4f}, Mel PostNet Loss: {:.4f}, Pitch Loss: {:.4f}, Energy Loss: {:.4f}, Duration Loss: {:.4f}".format(
          *([step] + [l for l in loss_means])
+diff --git a/model/modules.py b/model/modules.py
+index 9933725..5adb2ca 100644
+--- a/model/modules.py
++++ b/model/modules.py
+@@ -121,7 +121,7 @@ class VarianceAdaptor(nn.Module):
+             x = x + pitch_embedding
+         if self.energy_feature_level == "phoneme_level":
+             energy_prediction, energy_embedding = self.get_energy_embedding(
+-                x, energy_target, src_mask, p_control
++                x, energy_target, src_mask, e_control
+             )
+             x = x + energy_embedding
+ 
+@@ -143,7 +143,7 @@ class VarianceAdaptor(nn.Module):
+             x = x + pitch_embedding
+         if self.energy_feature_level == "frame_level":
+             energy_prediction, energy_embedding = self.get_energy_embedding(
+-                x, energy_target, mel_mask, p_control
++                x, energy_target, mel_mask, e_control
+             )
+             x = x + energy_embedding
+ 
 diff --git a/preprocessor/aishell3.py b/preprocessor/aishell3.py
 index 27b92aa..5208527 100644
 --- a/preprocessor/aishell3.py

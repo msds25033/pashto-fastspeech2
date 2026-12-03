@@ -14,7 +14,7 @@ Then, once for everything:
 Needs the NeMo G2P model: run it on Colab from the cloned
 nemo-pashto-g2p-conformer folder (see dataset_tools/requirements.txt), e.g.
 
-    python /content/pashto-fastspeech2/dataset_tools/build_dataset.py \
+    python /content/pashto-fastspeech2/src/dataset_tools/build_dataset.py \
         --sources /content/sources --out-dir /content/pashto_dataset
 
 Steps whose output already exists are skipped, so an interrupted run can be resumed.

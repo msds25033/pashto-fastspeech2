@@ -116,3 +116,10 @@
 نژدے	n ə ʒ d e	# was n ə z d e
 جګر	d͡ʒ i ɡ a r	# was d͡ʒ a d a
 دننه	d a n n a	# was d a n a
+# ورځ "day" is wradz (decoded as raz/oroz); the G2P gave w r d͡z or w a r d͡z...
+ورځ	w r a d͡z	# was w r d͡z
+ورځې	w r a d͡z e	# was w r d͡z e
+ورځو	w r a d͡z o	# was w a r d͡z o
+ورځی	w r a d͡z i	# was w a r d͡z i
+ورځي	w r a d͡z i	# was w a r d͡z i
+ورځه	w r a d͡z a	# was w a r d͡z a

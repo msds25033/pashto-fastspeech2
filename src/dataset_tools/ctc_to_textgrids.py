@@ -28,8 +28,8 @@ How
      not match) are skipped.
 
 Usage (from the repo root):
-    python dataset_tools/ctc_to_textgrids.py --ctc-dir ../pashto_dataset/textgrids \
-        --out outputs/ctc_textgrids [--clips 1_crop-00*] [--zip outputs/pashto_aligned_ctc.zip]
+    python src/dataset_tools/ctc_to_textgrids.py --ctc-dir ../pashto_dataset/textgrids \
+        --out outputs/ctc_textgrids [--clips 1_crop-00*] [--zip data/pashto_aligned.zip]
 """
 
 import argparse
@@ -47,7 +47,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_lexicon import load_metadata, normalize_words, read_extra_lexicon  # noqa: E402
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]  # repo root (this file is in src/dataset_tools/)
 SR, HOP = 16000, 160          # energy analysis: 10 ms frames
 MIN_PHONE = 0.012             # >= one FastSpeech2 mel frame (256 / 22050 s)
 SPIKE = 0.02                  # length of one wav2vec2 frame

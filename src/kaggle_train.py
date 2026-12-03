@@ -2,12 +2,12 @@
 """
 Train FastSpeech2 on the whole dataset on Kaggle in sessions of at most --hours (default 6),
 with everything a session needs to continue kept in a Hugging Face model repo
-(--hf-repo, default speech-itu/pashto-fastspeech2). Used by kaggle_train.ipynb.
+(--hf-repo, default speech-itu/pashto-fastspeech2). Used by notebooks/kaggle_train.ipynb.
 
 The Hugging Face repo (private; created on first use) holds:
     pashto_aligned.zip   a copy of the alignments (data/pashto_aligned.zip, uploaded on first use).
                          A new run preprocesses from the git repo's data/pashto_aligned.zip
-                         (dataset_tools/ctc_to_textgrids.py --zip); the Hub copy is a fallback only
+                         (src/dataset_tools/ctc_to_textgrids.py --zip); the Hub copy is a fallback only
     <run>/features.tar   the preprocessed features, pushed by the run's first session
     <run>/ckpt/<step>.pth.tar  checkpoints: every save_step-th (10000) one + the newest
     <run>/ckpt/best.pth.tar    the model with the lowest validation loss (+ best.json: its step)
@@ -46,8 +46,9 @@ from pathlib import Path
 START = time.time()
 PRETRAINED_HUB = "pretrained/LJSpeech_900000.pth.tar"
 PRETRAINED_DRIVE = "https://drive.google.com/uc?id=1r3fYhnblBJ8hDKDSUDtidJ-BN-xAM9pe"  # ming024 README
-REPO = Path(__file__).resolve().parent
-FS2 = REPO / "FastSpeech2"
+SRC = Path(__file__).resolve().parent   # src/
+REPO = SRC.parent                       # repo root (commands run from here)
+FS2 = REPO / "lib" / "FastSpeech2"
 STAGE = Path("/kaggle/temp/hf") if Path("/kaggle").exists() else REPO / "_hf_stage"
 
 
@@ -62,7 +63,7 @@ def run(*cmd):
 
 
 def pipeline(*cmd):
-    run(sys.executable, "pipeline.py", *cmd)
+    run(sys.executable, SRC / "pipeline.py", *cmd)
 
 
 def ckpt_steps(ckpt_dir):
@@ -356,7 +357,7 @@ def main():
     # 3. first session: features from the alignments
     if not (pashto / "train.txt").exists():
         if not any(pashto.glob("TextGrid/*/*.TextGrid")):
-            sys.exit(f"no alignments: commit data/pashto_aligned.zip (dataset_tools/ctc_to_textgrids.py "
+            sys.exit(f"no alignments: commit data/pashto_aligned.zip (src/dataset_tools/ctc_to_textgrids.py "
                      f"--zip) to the git repo, upload it to https://huggingface.co/{args.hf_repo}, "
                      f"or attach it as a Kaggle dataset.")
         pipeline("corpus")      # the clips as 22.05 kHz wav + text, which preprocess reads
@@ -388,7 +389,7 @@ def main():
     init = []
     if not have and args.init == "ljspeech":
         init = ["--init-ckpt", str(hub.pretrained(STAGE / "pretrained" / "LJSpeech_900000.pth.tar"))]
-    cmd = [sys.executable, "pipeline.py", "train", "--run-name", args.run_name, "--steps", str(args.steps),
+    cmd = [sys.executable, str(SRC / "pipeline.py"), "train", "--run-name", args.run_name, "--steps", str(args.steps),
            "--batch-size", str(args.batch_size), "--save-every-epoch", "--keep-last", str(keep_last),
            "--time-limit", f"{limit:.3f}", *resume, *init, *extra]
     print(f"\n[{hours_used():.2f} h] $ {' '.join(cmd)}", flush=True)
