@@ -1,0 +1,98 @@
+﻿group,n,id,condition,text,file
+seen,1,3_crop-004_01,synth_best,اؤ کهٔ څهٔ ملاؤ نهٔ شو نو پروا نهٔ کوی دا کس زاهد دے,/content/eval/seen/01_3_crop-004_01_synth_best.wav
+seen,1,3_crop-004_01,real_mel_vocoded,اؤ کهٔ څهٔ ملاؤ نهٔ شو نو پروا نهٔ کوی دا کس زاهد دے,/content/eval/seen/01_3_crop-004_01_real_mel_vocoded.wav
+seen,2,14_crop-038_02,synth_best,دریم مشرب هغه دَ شیوناتِ ذاتیه دے,/content/eval/seen/02_14_crop-038_02_synth_best.wav
+seen,2,14_crop-038_02,real_mel_vocoded,دریم مشرب هغه دَ شیوناتِ ذاتیه دے,/content/eval/seen/02_14_crop-038_02_real_mel_vocoded.wav
+seen,3,17_crop-040_03,synth_best,چې یو طرف ته غوښه لږه زیاته وی اؤ بل طرف ته غوښه لږه کمه وی ليکن ورسره څرمن,/content/eval/seen/03_17_crop-040_03_synth_best.wav
+seen,3,17_crop-040_03,real_mel_vocoded,چې یو طرف ته غوښه لږه زیاته وی اؤ بل طرف ته غوښه لږه کمه وی ليکن ورسره څرمن,/content/eval/seen/03_17_crop-040_03_real_mel_vocoded.wav
+seen,4,17_crop-013_02,synth_best,بل حدیث شریف کښې راځی چې صحابه کرام رضوان الله عليهم اجمعین عرض وکړو یا رسول الله دا قربانیٔ څهٔ دی نو حضور صلی الله علیه وسلم ارشاد وفرمائیل,/content/eval/seen/04_17_crop-013_02_synth_best.wav
+seen,4,17_crop-013_02,real_mel_vocoded,بل حدیث شریف کښې راځی چې صحابه کرام رضوان الله عليهم اجمعین عرض وکړو یا رسول الله دا قربانیٔ څهٔ دی نو حضور صلی الله علیه وسلم ارشاد وفرمائیل,/content/eval/seen/04_17_crop-013_02_real_mel_vocoded.wav
+seen,5,5_crop-007_01,synth_best,نو بیا به هغه دین نهٔ وی نو دې دپاره به مونږ ته دَ محرم اؤ دَ صفر,/content/eval/seen/05_5_crop-007_01_synth_best.wav
+seen,5,5_crop-007_01,real_mel_vocoded,نو بیا به هغه دین نهٔ وی نو دې دپاره به مونږ ته دَ محرم اؤ دَ صفر,/content/eval/seen/05_5_crop-007_01_real_mel_vocoded.wav
+seen,6,2_crop-023_01,synth_best,دَ صفرې پهٔ آخری چارشمبه دوه رکعته نمونځ دَ چاشت پهٔ وخت کښې داسې طریقې سره ادا کؤلے شی چې پهٔ وړومبی رکعت کښې سورة فاتحې نه پس,/content/eval/seen/06_2_crop-023_01_synth_best.wav
+seen,6,2_crop-023_01,real_mel_vocoded,دَ صفرې پهٔ آخری چارشمبه دوه رکعته نمونځ دَ چاشت پهٔ وخت کښې داسې طریقې سره ادا کؤلے شی چې پهٔ وړومبی رکعت کښې سورة فاتحې نه پس,/content/eval/seen/06_2_crop-023_01_real_mel_vocoded.wav
+seen,7,11_crop-032_02,synth_best,کوؤ اؤ دا خبره چونکې پهٔ شعر کښې هم کیږی پهٔ نثر باندې هم کیږی نو مونږه پهٔ خپل کتاب دَ فکر فکر کښې دا درے واړه بیان کړی دی,/content/eval/seen/07_11_crop-032_02_synth_best.wav
+seen,7,11_crop-032_02,real_mel_vocoded,کوؤ اؤ دا خبره چونکې پهٔ شعر کښې هم کیږی پهٔ نثر باندې هم کیږی نو مونږه پهٔ خپل کتاب دَ فکر فکر کښې دا درے واړه بیان کړی دی,/content/eval/seen/07_11_crop-032_02_real_mel_vocoded.wav
+seen,8,5_crop-029_02,synth_best,اکثر خیال خو راتلې شی ځکه خیال باندې دَ چا اختیار نهٔ دے,/content/eval/seen/08_5_crop-029_02_synth_best.wav
+seen,8,5_crop-029_02,real_mel_vocoded,اکثر خیال خو راتلې شی ځکه خیال باندې دَ چا اختیار نهٔ دے,/content/eval/seen/08_5_crop-029_02_real_mel_vocoded.wav
+seen,9,17_crop-022_02,synth_best,بصیرت ورکړے وهٔ پوه شو پهٔ خبره باندې وې باباجانه,/content/eval/seen/09_17_crop-022_02_synth_best.wav
+seen,9,17_crop-022_02,real_mel_vocoded,بصیرت ورکړے وهٔ پوه شو پهٔ خبره باندې وې باباجانه,/content/eval/seen/09_17_crop-022_02_real_mel_vocoded.wav
+seen,10,7_crop-009_03,synth_best,نو دَ دې مطلب دا شو چې دا انسان چې کوم دے دهٔ ته هم یعنی دَ دواړو چیزونو پهٔ مينځ مينځ کښې,/content/eval/seen/10_7_crop-009_03_synth_best.wav
+seen,10,7_crop-009_03,real_mel_vocoded,نو دَ دې مطلب دا شو چې دا انسان چې کوم دے دهٔ ته هم یعنی دَ دواړو چیزونو پهٔ مينځ مينځ کښې,/content/eval/seen/10_7_crop-009_03_real_mel_vocoded.wav
+seen,11,3_crop-015_03,synth_best,لکه څنګه چې الله پاک ارشاد فرمائی چې تاسو,/content/eval/seen/11_3_crop-015_03_synth_best.wav
+seen,11,3_crop-015_03,real_mel_vocoded,لکه څنګه چې الله پاک ارشاد فرمائی چې تاسو,/content/eval/seen/11_3_crop-015_03_real_mel_vocoded.wav
+seen,12,2_crop-038_02,synth_best,صلي الله عليه وسلم چې پهٔ دې مياشت کښې بيمار شوې وو نو يهوديانو دَدې خوشالئ ظاهرولو دپاره خيرات وکړو اؤ خوشالي ېٔ مناؤ کړه,/content/eval/seen/12_2_crop-038_02_synth_best.wav
+seen,12,2_crop-038_02,real_mel_vocoded,صلي الله عليه وسلم چې پهٔ دې مياشت کښې بيمار شوې وو نو يهوديانو دَدې خوشالئ ظاهرولو دپاره خيرات وکړو اؤ خوشالي ېٔ مناؤ کړه,/content/eval/seen/12_2_crop-038_02_real_mel_vocoded.wav
+seen,13,18_crop-035_02,synth_best,مثال پهٔ طور باندې یو کس دے هغه ډېر مال سره مینه کوی نو دا هم حرص دے,/content/eval/seen/13_18_crop-035_02_synth_best.wav
+seen,13,18_crop-035_02,real_mel_vocoded,مثال پهٔ طور باندې یو کس دے هغه ډېر مال سره مینه کوی نو دا هم حرص دے,/content/eval/seen/13_18_crop-035_02_real_mel_vocoded.wav
+seen,14,17_crop-013_03,synth_best,چې دا ستاسو دَ ابا ابراهیم علیه السلام سنت دے,/content/eval/seen/14_17_crop-013_03_synth_best.wav
+seen,14,17_crop-013_03,real_mel_vocoded,چې دا ستاسو دَ ابا ابراهیم علیه السلام سنت دے,/content/eval/seen/14_17_crop-013_03_real_mel_vocoded.wav
+seen,15,17_crop-036_03,synth_best,تفسیر ابنِ کثیر کښې ليکي چې دَ دې ټول راویان چې کوم دی هغه,/content/eval/seen/15_17_crop-036_03_synth_best.wav
+seen,15,17_crop-036_03,real_mel_vocoded,تفسیر ابنِ کثیر کښې ليکي چې دَ دې ټول راویان چې کوم دی هغه,/content/eval/seen/15_17_crop-036_03_real_mel_vocoded.wav
+seen,16,15_crop-024_01,synth_best,هغه ځائې کښې هم پهٔ کوتکاڼیو وویشتو نو دا چې کوم دے یعنی وړوکے شیطان دے نو دا چې کوم دے مطلب دا یعنی اسماعیل چې روان ېٔ کړو,/content/eval/seen/16_15_crop-024_01_synth_best.wav
+seen,16,15_crop-024_01,real_mel_vocoded,هغه ځائې کښې هم پهٔ کوتکاڼیو وویشتو نو دا چې کوم دے یعنی وړوکے شیطان دے نو دا چې کوم دے مطلب دا یعنی اسماعیل چې روان ېٔ کړو,/content/eval/seen/16_15_crop-024_01_real_mel_vocoded.wav
+seen,17,11_crop-025_02,synth_best,نو دې لحاظ سره دَ دین چې کومې خبرې دی,/content/eval/seen/17_11_crop-025_02_synth_best.wav
+seen,17,11_crop-025_02,real_mel_vocoded,نو دې لحاظ سره دَ دین چې کومې خبرې دی,/content/eval/seen/17_11_crop-025_02_real_mel_vocoded.wav
+seen,18,16_crop-020_01,synth_best,اصل کښې قربانی داسې عمل دے چې هغه انسان کهٔ دَ هغې نسبت ورته معلوم نهٔ وی نو پهٔ بلو بلو باندې سر شی,/content/eval/seen/18_16_crop-020_01_synth_best.wav
+seen,18,16_crop-020_01,real_mel_vocoded,اصل کښې قربانی داسې عمل دے چې هغه انسان کهٔ دَ هغې نسبت ورته معلوم نهٔ وی نو پهٔ بلو بلو باندې سر شی,/content/eval/seen/18_16_crop-020_01_real_mel_vocoded.wav
+seen,19,1_crop-016_03,synth_best,دا مناؤل پکار دی یا کوم تاریخ هم چې ثابت وهٔ,/content/eval/seen/19_1_crop-016_03_synth_best.wav
+seen,19,1_crop-016_03,real_mel_vocoded,دا مناؤل پکار دی یا کوم تاریخ هم چې ثابت وهٔ,/content/eval/seen/19_1_crop-016_03_real_mel_vocoded.wav
+seen,20,5_crop-033_02,synth_best,یعنی بل نیت پکښې نهٔ دے پکار سوائے دَ الله پاک دَ رضا نه انما الاعمال بنیات دَ ټولو عملونو دارومدار چې کوم دے دا پهٔ نیتونو باندې دے,/content/eval/seen/20_5_crop-033_02_synth_best.wav
+seen,20,5_crop-033_02,real_mel_vocoded,یعنی بل نیت پکښې نهٔ دے پکار سوائے دَ الله پاک دَ رضا نه انما الاعمال بنیات دَ ټولو عملونو دارومدار چې کوم دے دا پهٔ نیتونو باندې دے,/content/eval/seen/20_5_crop-033_02_real_mel_vocoded.wav
+unseen_val,1,2_crop-006_03,synth_best,هغې کښې راځی چې ما داسې خلقو پهٔ باره کښې دریافت کړل چې ماهِ صفر کښې سفر نهٔ کوی یعنی دَ صفرې پهٔ میاشت کښې څوک سفر نهٔ کوی,/content/eval/unseen_val/01_2_crop-006_03_synth_best.wav
+unseen_val,1,2_crop-006_03,real_mel_vocoded,هغې کښې راځی چې ما داسې خلقو پهٔ باره کښې دریافت کړل چې ماهِ صفر کښې سفر نهٔ کوی یعنی دَ صفرې پهٔ میاشت کښې څوک سفر نهٔ کوی,/content/eval/unseen_val/01_2_crop-006_03_real_mel_vocoded.wav
+unseen_val,2,14_crop-040_03,synth_best,مشارب هم ژوندی شی اؤ دې نه بیا ماشاء الله مشائخ کار اخلی دَ نن دپاره خو دا خبره کافی ده ځکه چې,/content/eval/unseen_val/02_14_crop-040_03_synth_best.wav
+unseen_val,2,14_crop-040_03,real_mel_vocoded,مشارب هم ژوندی شی اؤ دې نه بیا ماشاء الله مشائخ کار اخلی دَ نن دپاره خو دا خبره کافی ده ځکه چې,/content/eval/unseen_val/02_14_crop-040_03_real_mel_vocoded.wav
+unseen_val,3,1_crop-002_02,synth_best,لویو لویو غټو غټو بزرګانو عالمانو مشائخو کړے دے,/content/eval/unseen_val/03_1_crop-002_02_synth_best.wav
+unseen_val,3,1_crop-002_02,real_mel_vocoded,لویو لویو غټو غټو بزرګانو عالمانو مشائخو کړے دے,/content/eval/unseen_val/03_1_crop-002_02_real_mel_vocoded.wav
+unseen_val,4,3_crop-038_01,synth_best,دا خبره ټیک نهٔ ده اؤ الله جل شانهُ چې دا ارشاد فرمائیلې دی چې مونږه دا خبره,/content/eval/unseen_val/04_3_crop-038_01_synth_best.wav
+unseen_val,4,3_crop-038_01,real_mel_vocoded,دا خبره ټیک نهٔ ده اؤ الله جل شانهُ چې دا ارشاد فرمائیلې دی چې مونږه دا خبره,/content/eval/unseen_val/04_3_crop-038_01_real_mel_vocoded.wav
+unseen_val,5,3_crop-022_03,synth_best,دا دَ ابو داؤد حدیث شریف حديث دے اؤ دَ داسې خلقو ېٔ تعریف کړے دے,/content/eval/unseen_val/05_3_crop-022_03_synth_best.wav
+unseen_val,5,3_crop-022_03,real_mel_vocoded,دا دَ ابو داؤد حدیث شریف حديث دے اؤ دَ داسې خلقو ېٔ تعریف کړے دے,/content/eval/unseen_val/05_3_crop-022_03_real_mel_vocoded.wav
+unseen_val,6,11_crop-011_01,synth_best,یعنی ورباندې ېٔ ښهٔ خوراک وخوړلو نو ټول کال به ورته الله پاک فراخی نصیب کړی,/content/eval/unseen_val/06_11_crop-011_01_synth_best.wav
+unseen_val,6,11_crop-011_01,real_mel_vocoded,یعنی ورباندې ېٔ ښهٔ خوراک وخوړلو نو ټول کال به ورته الله پاک فراخی نصیب کړی,/content/eval/unseen_val/06_11_crop-011_01_real_mel_vocoded.wav
+unseen_val,7,16_crop-028_02,synth_best,اؤ بیا چې کوم دے نو درے شپېتهٔ اوښان پهٔ خپله باندې قربانی کړی دی اؤ اووهٔ دیرش ېٔ چې کوم دے دا ېٔ حضرت علی ته حواله کړل,/content/eval/unseen_val/07_16_crop-028_02_synth_best.wav
+unseen_val,7,16_crop-028_02,real_mel_vocoded,اؤ بیا چې کوم دے نو درے شپېتهٔ اوښان پهٔ خپله باندې قربانی کړی دی اؤ اووهٔ دیرش ېٔ چې کوم دے دا ېٔ حضرت علی ته حواله کړل,/content/eval/unseen_val/07_16_crop-028_02_real_mel_vocoded.wav
+unseen_val,8,14_crop-033_02,synth_best,چې څنګه دَ الله پاک شان دے وچت دغه شان دَ الله پاک فیض,/content/eval/unseen_val/08_14_crop-033_02_synth_best.wav
+unseen_val,8,14_crop-033_02,real_mel_vocoded,چې څنګه دَ الله پاک شان دے وچت دغه شان دَ الله پاک فیض,/content/eval/unseen_val/08_14_crop-033_02_real_mel_vocoded.wav
+unseen_val,9,10_crop-001_01,synth_best,عزتمندو میاندو خویاندو مشرانو کشرانو اؤ خوږو همزولو مونږه دې دنیا ته راغلی یُو دا یو حقیقی خبره ده دَ دې نه څوک انکار نهٔ شی کؤلے,/content/eval/unseen_val/09_10_crop-001_01_synth_best.wav
+unseen_val,9,10_crop-001_01,real_mel_vocoded,عزتمندو میاندو خویاندو مشرانو کشرانو اؤ خوږو همزولو مونږه دې دنیا ته راغلی یُو دا یو حقیقی خبره ده دَ دې نه څوک انکار نهٔ شی کؤلے,/content/eval/unseen_val/09_10_crop-001_01_real_mel_vocoded.wav
+unseen_val,10,12_crop-010_01,synth_best,نو لهٰذا دې به پهٔ شریعت باندې روان وی نو اوس ظاهره خبره دا ده چې دغه څیز مونږ ته پکار دے چې مونږه پهٔ شریعت باندې روان شو,/content/eval/unseen_val/10_12_crop-010_01_synth_best.wav
+unseen_val,10,12_crop-010_01,real_mel_vocoded,نو لهٰذا دې به پهٔ شریعت باندې روان وی نو اوس ظاهره خبره دا ده چې دغه څیز مونږ ته پکار دے چې مونږه پهٔ شریعت باندې روان شو,/content/eval/unseen_val/10_12_crop-010_01_real_mel_vocoded.wav
+unseen_val,11,16_crop-036_03,synth_best,ټوله پهٔ خپله باندې هم وخوریٔ نو پهٔ دې کښې څهٔ حرج نشته دے مطلب دا دے چې پهٔ قربانیٔ باندې څهٔ اثر نهٔ غورزیږی,/content/eval/unseen_val/11_16_crop-036_03_synth_best.wav
+unseen_val,11,16_crop-036_03,real_mel_vocoded,ټوله پهٔ خپله باندې هم وخوریٔ نو پهٔ دې کښې څهٔ حرج نشته دے مطلب دا دے چې پهٔ قربانیٔ باندې څهٔ اثر نهٔ غورزیږی,/content/eval/unseen_val/11_16_crop-036_03_real_mel_vocoded.wav
+unseen_val,12,7_crop-032_03,synth_best,نو هغه رکاوټونه چې کوم دے لرې کول څنګه دي نو ظاهره خبره ده چې هغه خو یو قسم د نفس بغاوتونه,/content/eval/unseen_val/12_7_crop-032_03_synth_best.wav
+unseen_val,12,7_crop-032_03,real_mel_vocoded,نو هغه رکاوټونه چې کوم دے لرې کول څنګه دي نو ظاهره خبره ده چې هغه خو یو قسم د نفس بغاوتونه,/content/eval/unseen_val/12_7_crop-032_03_real_mel_vocoded.wav
+unseen_val,13,5_crop-018_01,synth_best,نن سبا وخت کښې آپ کا یہ ہفتہ کیسا رہے گا دا مو څهٔ خبره وکړه تا ته څهٔ پته ده غیب دانی خو دَ الله پاک سره ده,/content/eval/unseen_val/13_5_crop-018_01_synth_best.wav
+unseen_val,13,5_crop-018_01,real_mel_vocoded,نن سبا وخت کښې آپ کا یہ ہفتہ کیسا رہے گا دا مو څهٔ خبره وکړه تا ته څهٔ پته ده غیب دانی خو دَ الله پاک سره ده,/content/eval/unseen_val/13_5_crop-018_01_real_mel_vocoded.wav
+unseen_val,14,3_crop-032_02,synth_best,ځکه چې سود خلق پهٔ مجبوریٔ اخلی هغه خو پهٔ خوشحالیٔ نه اخلی نو دَ دې سود خورو زړهٔ ډېر سخت وی,/content/eval/unseen_val/14_3_crop-032_02_synth_best.wav
+unseen_val,14,3_crop-032_02,real_mel_vocoded,ځکه چې سود خلق پهٔ مجبوریٔ اخلی هغه خو پهٔ خوشحالیٔ نه اخلی نو دَ دې سود خورو زړهٔ ډېر سخت وی,/content/eval/unseen_val/14_3_crop-032_02_real_mel_vocoded.wav
+unseen_val,15,18_crop-002_03,synth_best,نو دَ هغې څهٔ مطلب دے اول دا بیانؤم,/content/eval/unseen_val/15_18_crop-002_03_synth_best.wav
+unseen_val,15,18_crop-002_03,real_mel_vocoded,نو دَ هغې څهٔ مطلب دے اول دا بیانؤم,/content/eval/unseen_val/15_18_crop-002_03_real_mel_vocoded.wav
+unseen_val,16,5_crop-006_03,synth_best,څنګه چې دین راغلے دے پهٔ هغه شان باندې به ېٔ ساتو اؤ پهٔ هغه شان به ورباندې عمل کوؤ اؤ کهٔ داسې ونهٔ شوه,/content/eval/unseen_val/16_5_crop-006_03_synth_best.wav
+unseen_val,16,5_crop-006_03,real_mel_vocoded,څنګه چې دین راغلے دے پهٔ هغه شان باندې به ېٔ ساتو اؤ پهٔ هغه شان به ورباندې عمل کوؤ اؤ کهٔ داسې ونهٔ شوه,/content/eval/unseen_val/16_5_crop-006_03_real_mel_vocoded.wav
+unseen_val,17,13_crop-038_04,synth_best,وئیل ېٔ پکار دی نفل دے خو دا کار دے چې,/content/eval/unseen_val/17_13_crop-038_04_synth_best.wav
+unseen_val,17,13_crop-038_04,real_mel_vocoded,وئیل ېٔ پکار دی نفل دے خو دا کار دے چې,/content/eval/unseen_val/17_13_crop-038_04_real_mel_vocoded.wav
+unseen_val,18,18_crop-002_02,synth_best,دا اوس چې ما کوم آیتونه ولُستل اؤ ورسره مې څهٔ احادیث شریف هم ولُستل,/content/eval/unseen_val/18_18_crop-002_02_synth_best.wav
+unseen_val,18,18_crop-002_02,real_mel_vocoded,دا اوس چې ما کوم آیتونه ولُستل اؤ ورسره مې څهٔ احادیث شریف هم ولُستل,/content/eval/unseen_val/18_18_crop-002_02_real_mel_vocoded.wav
+unseen_val,19,3_crop-038_03,synth_best,نقصان کښې راشیٔ نو پهٔ دې باندې تاسو ته تکلیف ونهٔ رسی,/content/eval/unseen_val/19_3_crop-038_03_synth_best.wav
+unseen_val,19,3_crop-038_03,real_mel_vocoded,نقصان کښې راشیٔ نو پهٔ دې باندې تاسو ته تکلیف ونهٔ رسی,/content/eval/unseen_val/19_3_crop-038_03_real_mel_vocoded.wav
+unseen_val,20,5_crop-006_02,synth_best,نو دې لحاظ سره پهٔ دین کښې مونږ دَ ځان نه نهٔ څهٔ شاملؤلے شو اؤ نهٔ مونږه دَ دین نه څهٔ ویستې شو,/content/eval/unseen_val/20_5_crop-006_02_synth_best.wav
+unseen_val,20,5_crop-006_02,real_mel_vocoded,نو دې لحاظ سره پهٔ دین کښې مونږ دَ ځان نه نهٔ څهٔ شاملؤلے شو اؤ نهٔ مونږه دَ دین نه څهٔ ویستې شو,/content/eval/unseen_val/20_5_crop-006_02_real_mel_vocoded.wav
+unseen_new,1,new01,synth_best,نن ورځ ډېره ښهٔ ده۔,/content/eval/unseen_new/01_new01_synth_best.wav
+unseen_new,2,new02,synth_best,دا کتاب ډېر ښهٔ دے۔,/content/eval/unseen_new/02_new02_synth_best.wav
+unseen_new,3,new03,synth_best,تاسو کله راځی؟,/content/eval/unseen_new/03_new03_synth_best.wav
+unseen_new,4,new04,synth_best,محبت یو ډېر لوئے نعمت دے۔,/content/eval/unseen_new/04_new04_synth_best.wav
+unseen_new,5,new05,synth_best,هر انسان ته دَ علم ضرورت دے۔,/content/eval/unseen_new/05_new05_synth_best.wav
+unseen_new,6,new06,synth_best,مونږ به سبا دَ دې کار دپاره ډېر کوشش وکړو۔,/content/eval/unseen_new/06_new06_synth_best.wav
+unseen_new,7,new07,synth_best,زهٔ پهٔ دې خبره ډېر خوشاله یم۔,/content/eval/unseen_new/07_new07_synth_best.wav
+unseen_new,8,new08,synth_best,هغوی ټول نن دَ خپل کور نه راغلل۔,/content/eval/unseen_new/08_new08_synth_best.wav
+unseen_new,9,new09,synth_best,پهٔ دنیا کښې هر څیز دَ وخت سره ختمیږی۔,/content/eval/unseen_new/09_new09_synth_best.wav
+unseen_new,10,new10,synth_best,دَ علم زده کړه دَ هر مسلمان دپاره ضروری ده۔,/content/eval/unseen_new/10_new10_synth_best.wav
+unseen_new,11,new11,synth_best,نو دَ دې نه پس به مونږ څهٔ کوو؟,/content/eval/unseen_new/11_new11_synth_best.wav
+unseen_new,12,new12,synth_best,کهٔ تاسو دَ خپل ځان دپاره ډېر محنت وکړی، نو الله پاک به ستاسو کوشش قبول کړی۔,/content/eval/unseen_new/12_new12_synth_best.wav
+unseen_new,13,new13,synth_best,زمونږ خلق هر وخت دَ خپل ځان دپاره ډېر کار کوی، لېکن دَ نورو دپاره ډېر کم وخت لری۔,/content/eval/unseen_new/13_new13_synth_best.wav
+unseen_new,14,new14,synth_best,هغه ډېر ښهٔ انسان دے، اؤ هر چا سره پهٔ ښهٔ طریقه خبرې کوی۔,/content/eval/unseen_new/14_new14_synth_best.wav
+unseen_new,15,new15,synth_best,دا دنیا یو وخت ته ده، اؤ هر انسان به یو ورځ دَ دې دنیا نه ځی، نو هر یو کس ته پکار دی چې دَ خپل عمل فکر وکړی۔,/content/eval/unseen_new/15_new15_synth_best.wav
+unseen_new,16,new16,synth_best,اوس مونږ ټول یو ځل بیا دَ دې کار پهٔ باره کښې فکر کوو۔,/content/eval/unseen_new/16_new16_synth_best.wav
+unseen_new,17,new17,synth_best,کهٔ تاسو ډېر محنت وکړی، نو الله پاک به ستاسو کوشش ضایع نهٔ کړی۔,/content/eval/unseen_new/17_new17_synth_best.wav
